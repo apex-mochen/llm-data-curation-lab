@@ -6,6 +6,11 @@ A small, reproducible data-engineering project for LLM pretraining/SFT data:
 
 **quality filters → exact dedup → MinHash-LSH near dedup → n-gram decontamination → stats**
 
+`curation-lab run --shard-rows 256` publishes the kept records directly as ordered
+training shards. A manifest records their checksums, input and reference fingerprints,
+and the curation settings. The GSM8K replay covers complete output parity and recovery
+after a forced worker exit. [Run the training release benchmark](docs/SHARDED-RELEASE.md).
+
 It is intentionally dependency-light (Python + NumPy) so every algorithm is
 readable, testable, and benchmarkable. The goal is to demonstrate the data
 algorithms and the streaming engineering around them, not to replace a
@@ -43,7 +48,7 @@ curation_lab/
   simhash_dedup.py  pigeonhole-banded SimHash near dedup
   pipeline.py   streaming JSONL pipeline + stats
   cli.py        `curation-lab run ...` / `curation-lab mix ...`
-tests/          58 unit tests (algorithms + end-to-end pipeline)
+tests/          algorithm, CLI and release-integrity regression tests
 bench/          synthetic corpus generator + benchmark scripts
 docs/DESIGN.md  memory model, algorithm details, limitations
 ```

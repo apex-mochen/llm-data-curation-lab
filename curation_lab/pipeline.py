@@ -1,8 +1,10 @@
 """Streaming end-to-end curation pipeline."""
 
+import hashlib
 import json
 import threading
 import time
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Dict, Iterator, Optional
@@ -10,8 +12,9 @@ from typing import Dict, Iterator, Optional
 from .decontam import NGramDecontaminator
 from .dedup import ExactDedup, MinHashLSHDedup
 from .filters import FilterConfig, check, normalize_text
-from .quality import quality_score, quality_stats
 from .lsh_params import optimal_lsh_params
+from .quality import quality_score, quality_stats
+from .release import ReleaseWriter
 from .simhash_dedup import SimHashLSHDedup
 
 
@@ -35,9 +38,11 @@ class PipelineConfig:
     quality_min: Optional[float] = None
 
 
-def read_jsonl(path: str) -> Iterator[dict]:
+def read_jsonl(path: str, digest=None) -> Iterator[dict]:
     with open(path, "r", encoding="utf-8") as fin:
         for line in fin:
+            if digest is not None:
+                digest.update(line.encode("utf-8"))
             line = line.strip()
             if not line:
                 continue
@@ -69,15 +74,24 @@ def run(
     eval_path: Optional[str] = None,
     config: Optional[PipelineConfig] = None,
     limit: Optional[int] = None,
+    shard_rows: Optional[int] = None,
 ) -> Dict:
     """Filter, deduplicate and decontaminate a JSONL corpus.
 
-    Returns a stats dict and writes the kept records to ``output_path``.
+    Write kept records to one JSONL file, or publish an ordered release directory
+    when ``shard_rows`` is set. The deduplicator spans the complete input.
     """
-    config = config or PipelineConfig()
+    with ExitStack() as resources:
+        return _run(resources, input_path, output_path, eval_path, config or PipelineConfig(), limit, shard_rows)
+
+
+def _run(resources, input_path, output_path, eval_path, config, limit, shard_rows):
     if limit is not None and limit <= 0:
         raise ValueError("limit must be positive")
-
+    if shard_rows is not None and (shard_rows <= 0 or config.exact_db):
+        raise ValueError("sharded releases require a positive shard size and fresh per-run dedup state")
+    input_digest = hashlib.sha256() if shard_rows is not None else None
+    eval_digest = hashlib.sha256() if shard_rows is not None and eval_path else None
     exact = ExactDedup(sqlite_path=config.exact_db)
     lsh_params = {}
     near = None
@@ -109,7 +123,7 @@ def run(
     decontam = None
     if eval_path:
         decontam = NGramDecontaminator(
-            [record[config.text_key] for record in read_jsonl(eval_path)],
+            [record[config.text_key] for record in read_jsonl(eval_path, eval_digest)],
             n=config.decontam_ngram,
             threshold=config.decontam_threshold,
             mode=config.mode,
@@ -129,12 +143,26 @@ def run(
         "lsh": lsh_params,
     }
     peak, stop, sampler = _peak_rss_sampler()
+    if stop is not None:
+        resources.callback(sampler.join, timeout=1)
+        resources.callback(stop.set)
     started = time.perf_counter()
 
-    with open(input_path, "r", encoding="utf-8") as fin, open(output_path, "w", encoding="utf-8") as fout:
+    provenance = {"config": asdict(config), "limit": limit}
+    if eval_digest is not None:
+        provenance["eval_utf8_sha256"] = eval_digest.hexdigest()
+    fin = resources.enter_context(open(input_path, "r", encoding="utf-8"))
+    output = (
+        open(output_path, "w", encoding="utf-8")
+        if shard_rows is None
+        else ReleaseWriter(output_path, shard_rows, provenance)
+    )
+    with output as fout:
         for line in fin:
             if limit is not None and stats["input"] >= limit:
                 break
+            if input_digest is not None:
+                input_digest.update(line.encode("utf-8"))
             line = line.strip()
             if not line:
                 continue
@@ -183,11 +211,10 @@ def run(
                 record["curation"] = curation
             fout.write(json.dumps(record, ensure_ascii=False) + "\n")
             stats["output"] += 1
+        if input_digest is not None:
+            provenance["consumed_input_utf8_sha256"] = input_digest.hexdigest()
 
     elapsed = time.perf_counter() - started
-    if stop is not None:
-        stop.set()
-        sampler.join(timeout=1)
     stats["elapsed_seconds"] = round(elapsed, 4)
     stats["docs_per_second"] = round(stats["input"] / elapsed, 1) if elapsed > 0 else 0.0
     stats["peak_rss_mb"] = round(peak[0] / 1024 / 1024, 2) if peak is not None else None

@@ -2,11 +2,13 @@
 
 import argparse
 import json
+from pathlib import Path
 
 from .filters import FilterConfig
 from .lsh_params import optimal_lsh_params
 from .mixing import MixSource, mix_jsonl, mix_jsonl_quality, mix_jsonl_temperature
 from .pipeline import PipelineConfig, run
+from .release import verify_release
 
 
 def _parse_source(spec: str) -> MixSource:
@@ -34,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser = sub.add_parser("run", help="run the curation pipeline on JSONL")
     run_parser.add_argument("--input", required=True)
     run_parser.add_argument("--output", required=True)
+    run_parser.add_argument("--shard-rows", type=int, help="publish ordered JSONL shards and a manifest in --output")
     run_parser.add_argument("--exact-db", default=None, help="optional SQLite file for exact-dedup digests")
     run_parser.add_argument("--eval", default=None, help="optional decontamination reference JSONL")
     run_parser.add_argument("--stats", default=None, help="write stats JSON here")
@@ -62,6 +65,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument("--decontam-ngram", type=int, default=13)
     run_parser.add_argument("--decontam-threshold", type=float, default=0.5)
+
+    verify_parser = sub.add_parser("verify", help="verify the ordered training release and every shard")
+    verify_parser.add_argument("--release", required=True)
 
     mix_parser = sub.add_parser("mix", help="weighted mix of JSONL sources")
     mix_parser.add_argument(
@@ -111,7 +117,20 @@ def main(argv=None) -> int:
             decontam_threshold=args.decontam_threshold,
             quality_min=args.quality_min,
         )
-        stats = run(args.input, args.output, eval_path=args.eval, config=config, limit=args.limit)
+        if (
+            args.shard_rows is not None
+            and args.stats
+            and Path(args.stats).resolve().is_relative_to(Path(args.output).resolve())
+        ):
+            parser.error("write --stats outside the release directory")
+        stats = run(
+            args.input, args.output, eval_path=args.eval, config=config, limit=args.limit, shard_rows=args.shard_rows
+        )
+    elif args.command == "verify":
+        try:
+            stats = verify_release(args.release)
+        except (OSError, ValueError, KeyError) as exc:
+            parser.exit(2, f"release verification failed: {exc}\n")
     elif args.command == "mix":
         if args.quality is not None:
             if len(args.quality) != len(args.input):
