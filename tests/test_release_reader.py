@@ -110,3 +110,65 @@ def test_cli_checkpoints_after_output_and_rejects_changed_release(tmp_path):
     publish(root, 5)
     p = subprocess.run([*cmd, "--resume", str(state), "--save-state", str(state)], capture_output=True)
     assert p.returncode == 2 and not p.stdout and state.read_bytes() == saved
+
+
+def test_rank_can_resume_retained_manifest_after_two_publications(tmp_path):
+    rows = publish(tmp_path, 9)
+    path = tmp_path / "manifest.json"
+    data = path.read_bytes()
+    pin = hashlib.sha256(data).hexdigest()
+    opts = {"world_size": 2, "rank": 0, "snapshot_sha256": pin}
+    with ReleaseReader(tmp_path, **opts) as reader:
+        assert next(reader) == rows[0]
+        state = reader.state_dict()
+    publish(tmp_path, 9, version=1)  # Same shard bytes, different provenance.
+    second = hashlib.sha256(path.read_bytes()).hexdigest()
+    publish(tmp_path, 5, version=2)
+    assert (tmp_path / "snapshots" / f"{pin}.json").read_bytes() == data
+    with ReleaseReader(tmp_path, checkpoint=state, **opts) as resumed:
+        assert list(resumed) == rows[1:6]
+    assert release.verify_release(tmp_path, snapshot_sha256=second)["rows"] == 9
+    assert release.verify_release(tmp_path)["rows"] == 5
+    with pytest.raises(ValueError, match="checkpoint"):
+        ReleaseReader(tmp_path, rank=0, world_size=2, checkpoint=state, snapshot_sha256=second)
+
+
+def test_retained_manifest_is_verified_before_yield(tmp_path):
+    publish(tmp_path, 7)
+    pin = hashlib.sha256((tmp_path / "manifest.json").read_bytes()).hexdigest()
+    publish(tmp_path, 2, version=1)
+    saved = tmp_path / "snapshots" / f"{pin}.json"
+    saved.write_bytes(saved.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="SHA-256 verification"):
+        ReleaseReader(tmp_path, snapshot_sha256=pin)
+    saved.unlink()
+    with pytest.raises(FileNotFoundError):
+        release.verify_release(tmp_path, snapshot_sha256=pin)
+    with pytest.raises(ValueError, match="invalid snapshot"):
+        ReleaseReader(tmp_path, snapshot_sha256="../manifest")
+
+
+@pytest.mark.parametrize("fail_at", ["archive", "pointer"])
+def test_failed_rotation_preserves_current_and_retry_restores_history(tmp_path, monkeypatch, fail_at):
+    publish(tmp_path, 8)
+    current = tmp_path / "manifest.json"
+    old = current.read_bytes()
+    pin = hashlib.sha256(old).hexdigest()
+    archive = tmp_path / "snapshots" / f"{pin}.json"
+    fail_target = archive if fail_at == "archive" else current
+    replace = release.os.replace
+
+    def interrupt(src, dst):
+        if dst == fail_target:
+            raise OSError("publication interrupted")
+        replace(src, dst)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(release.os, "replace", interrupt)
+        with pytest.raises(OSError, match="interrupted"):
+            publish(tmp_path, 2)
+    assert current.read_bytes() == old and not list((tmp_path / "snapshots").glob(".pending-*"))
+    publish(tmp_path, 2)
+    assert archive.read_bytes() == old
+    assert release.verify_release(tmp_path, snapshot_sha256=pin)["rows"] == 8
+    assert release.verify_release(tmp_path)["rows"] == 2

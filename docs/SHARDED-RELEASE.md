@@ -42,6 +42,25 @@ python -m curation_lab.cli read --release release --manifest-sha256 "$pin" --ran
   --resume rank-0.json > remaining.jsonl
 ```
 
+### Resuming after a new release
+
+Each time a publication changes `manifest.json`, the writer retains its outgoing bytes in `snapshots/<manifest-sha256>.json` before replacing the current manifest. This also preserves an existing v1 manifest the first time the updated writer replaces it. Unchanged releases reuse their files. Storage for historical versions consists of one manifest per distinct version and the unique shards those versions reference. Retention is indefinite, so include the snapshots and all referenced shards in any backup or cleanup policy.
+
+Use `--manifest-sha256` to require that the **current** publication matches the training job's pin. To restart against the **original** version after a new release, pass the saved pin to `--snapshot-sha256`. The reader resolves and hashes the requested manifest before applying the normal rank, cursor and per-shard checks. With the Python API, pass `snapshot_sha256=pin` to `ReleaseReader` or `verify_release`.
+
+```bash
+pin=$(python -c 'import json; print(json.load(open("rank-0.json"))["manifest_sha256"])')
+python -m curation_lab.cli read --release release --rank 0 --world-size 4 \
+  --resume rank-0.json --snapshot-sha256 "$pin" > remaining.jsonl
+python -m curation_lab.cli verify --release release --snapshot-sha256 "$pin"
+```
+
+In a local GSM8K replay, four ranks saved separate checkpoints partway through a 29-shard epoch. Two new publications then replaced the 7,290-row release with releases of 994 and 500 rows. Separate CLI processes resumed all four original ranks and reconstructed every byte of the first epoch in order. Five checks covered a changed current pin, a cursor for a different version, a missing historical manifest, an altered manifest and same-size corruption in the next shard to be consumed. Each failed before emitting bytes and preserved its input cursor. Restoring the damaged shard reproduced the expected remaining rows. The experiment exercises training-input recovery on a local filesystem. [Raw per-rank digests and failure results](../bench/snapshot_resume_results.json)
+
+```bash
+python -m bench.bench_snapshot_resume --cache ./gsm8k-cache --output snapshot-results.json
+```
+
 ### Four-rank replay
 
 The fixture is the 29-shard GSM8K release from the publication experiment below. Four fresh local Python processes start together, read the release via the normal `read` entry point and write a separate JSONL output each. A full-scan reference opens a single-rank reader in each process and discards lines outside that rank's assigned interval. The assigned arm opens a partitioned reader. Both arms use the same launch wrapper, per-shard integrity checks, record filter and output sink. The timed wall clock starts before worker launch and ends after the last worker exits. Digest checks then independently verify per-rank row counts and the SHA-256 of the reconstructed 7,290-row corpus.

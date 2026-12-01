@@ -21,6 +21,8 @@ For the narrative version — decisions, failed experiments and limits — see
 
 The [training release reader](docs/SHARDED-RELEASE.md#feeding-a-training-job-across-ranks) assigns verified JSONL shards to ranks and restores the data position with a model checkpoint. In the published four-process GSM8K replay, the ranks read 75% fewer source bytes and reconstructed the same 7,290 records after partitioning.
 
+The reader can also [resume a previous corpus version](docs/SHARDED-RELEASE.md#resuming-after-a-new-release). Four rank checkpoints survived two intervening publications and reproduced the original epoch byte for byte.
+
 ## Why this project exists
 
 Most "data engineering" portfolio projects stop at `pandas.read_csv` + a few

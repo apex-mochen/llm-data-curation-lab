@@ -113,3 +113,8 @@ def test_overlapping_publishers_only_expose_complete_releases(tmp_path):
     manifest = json.loads((tmp_path / "manifest.json").read_bytes())
     ids = [json.loads((tmp_path / shard["path"]).read_bytes())["id"] for shard in manifest["shards"]]
     assert ids in (["shared", "a"], ["shared", "b"])
+    [retained] = (tmp_path / "snapshots").glob("*.json")
+    assert verify_release(tmp_path, snapshot_sha256=retained.stem)["rows"] == 2
+    previous = json.loads(retained.read_bytes())
+    old_last = json.loads((tmp_path / previous["shards"][-1]["path"]).read_bytes())["id"]
+    assert {ids[-1], old_last} == {"a", "b"}

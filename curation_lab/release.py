@@ -40,6 +40,26 @@ def _publication_lock(directory):
         yield
 
 
+def _retain_previous_manifest(root, new_data):
+    # Called under the publication lock before moving the current pointer.
+    try:
+        previous = (root / "manifest.json").read_bytes()
+    except FileNotFoundError:
+        return
+    if previous == new_data:
+        return
+    snapshots = root / "snapshots"
+    snapshots.mkdir(exist_ok=True)
+    target = snapshots / f"{hashlib.sha256(previous).hexdigest()}.json"
+    saved = tempfile.NamedTemporaryFile(dir=snapshots, prefix=".pending-", delete=False)
+    try:
+        with saved:
+            saved.write(previous)
+        os.replace(saved.name, target)
+    finally:
+        Path(saved.name).unlink(missing_ok=True)
+
+
 class ReleaseWriter:
     """Write one serialized record per call. Only manifest replacement publishes a release."""
 
@@ -104,10 +124,12 @@ class ReleaseWriter:
                     "provenance": self.provenance,
                     "shards": self.shards,
                 }
+                data = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
                 with tempfile.NamedTemporaryFile(dir=self.root, prefix=".manifest-", delete=False) as pending:
                     self.stream = pending
-                    pending.write((json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode())
+                    pending.write(data)
                 with _publication_lock(self.root):
+                    _retain_previous_manifest(self.root, data)
                     os.replace(pending.name, self.root / "manifest.json")
         finally:
             if self.stream is not None:
@@ -115,8 +137,26 @@ class ReleaseWriter:
                 Path(self.stream.name).unlink(missing_ok=True)
 
 
-def _load_manifest(root):
-    data = (root / "manifest.json").read_bytes()
+def _load_manifest(root, snapshot_sha256=None):
+    if snapshot_sha256 is not None and (
+        not isinstance(snapshot_sha256, str) or not re.fullmatch("[0-9a-f]{64}", snapshot_sha256)
+    ):
+        raise ValueError("invalid snapshot SHA-256")
+    # A publisher retains the outgoing pointer before replacing it. Looking at
+    # the pointer first also covers a concurrent replacement between our reads.
+    current = root / "manifest.json"
+    try:
+        data = current.read_bytes()
+    except FileNotFoundError:
+        if snapshot_sha256 is None:
+            raise
+        data = None
+    manifest_digest = hashlib.sha256(data).hexdigest() if data is not None else None
+    if snapshot_sha256 is not None and manifest_digest != snapshot_sha256:
+        data = (root / "snapshots" / f"{snapshot_sha256}.json").read_bytes()
+        manifest_digest = hashlib.sha256(data).hexdigest()
+        if manifest_digest != snapshot_sha256:
+            raise ValueError("retained snapshot manifest failed SHA-256 verification")
     manifest = json.loads(data)
     if not isinstance(manifest, dict) or manifest.get("format") != "curation-jsonl-v1":
         raise ValueError("invalid release manifest format")
@@ -154,7 +194,7 @@ def _load_manifest(root):
         or not re.fullmatch("[0-9a-f]{64}", manifest["sha256"])
     ):
         raise ValueError("invalid release totals or ordered corpus digest")
-    return manifest, hashlib.sha256(data).hexdigest()
+    return manifest, manifest_digest
 
 
 def _read_shard(root, shard, *, corpus=None, copy=None):
@@ -164,10 +204,10 @@ def _read_shard(root, shard, *, corpus=None, copy=None):
         raise ValueError(f"shard verification failed: {shard['path']}")
 
 
-def verify_release(directory):
+def verify_release(directory, *, snapshot_sha256=None):
     """Read every published byte and check the declared training order and shard boundaries."""
     root = Path(directory)
-    manifest, _ = _load_manifest(root)
+    manifest, _ = _load_manifest(root, snapshot_sha256)
     corpus = hashlib.sha256()
     for shard in manifest["shards"]:
         _read_shard(root, shard, corpus=corpus)
@@ -184,11 +224,11 @@ def verify_release(directory):
 class ReleaseReader:
     """Iterate verified JSONL bytes for one rank. Save state_dict() with the trainer checkpoint."""
 
-    def __init__(self, directory, *, rank=0, world_size=1, checkpoint=None, manifest_sha256=None):
+    def __init__(self, directory, *, rank=0, world_size=1, checkpoint=None, manifest_sha256=None, snapshot_sha256=None):
         if type(world_size) is not int or type(rank) is not int or not 0 <= rank < world_size:
             raise ValueError("rank must be in [0, world_size)")
         self.root = Path(directory)
-        manifest, self.manifest_sha256 = _load_manifest(self.root)
+        manifest, self.manifest_sha256 = _load_manifest(self.root, snapshot_sha256)
         if manifest_sha256 is not None and self.manifest_sha256 != manifest_sha256:
             raise ValueError("release manifest differs from the requested snapshot")
         self.rank, self.world_size = rank, world_size

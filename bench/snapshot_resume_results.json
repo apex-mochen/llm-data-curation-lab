@@ -1,0 +1,89 @@
+{
+  "source_revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+  "source_sha256": {
+    "train": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465",
+    "test": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "input_rows": 7601,
+  "original_manifest_sha256": "ab9a14024f458615fe2144abd8d48b176839d679ce48fa6bc8c0437992047c7a",
+  "original_release": {
+    "shards": 29,
+    "rows": 7290,
+    "bytes": 4434039,
+    "sha256": "3ebcac045f9315f8b85266543b946ffede057a2b5c83980d33993220e19f86b0"
+  },
+  "successor_releases": [
+    {
+      "input_limit": 1024,
+      "pin": "2ec720c551839a5639ae98529de8f67fb3d57952818daa4a3e64ed583b06cece",
+      "shards": 4,
+      "rows": 994,
+      "bytes": 597843,
+      "sha256": "b69d99308068c250e4b49a1c48835d5616a9da4ee1bf0d0b419850e247e1f5cd"
+    },
+    {
+      "input_limit": 512,
+      "pin": "59138588f26c997345540acb8b4bc2583d72cfb16fe75fa3fd290a5022edc6ef",
+      "shards": 2,
+      "rows": 500,
+      "bytes": 308829,
+      "sha256": "d566a932a94d0f7faccfcda748cb9508c059348c34ca80a0a817d5726c1f2084"
+    }
+  ],
+  "rank_recovery": [
+    {
+      "rank": 0,
+      "prefix_rows": 1025,
+      "resumed_rows": 1023,
+      "sha256": "f91706c3735b11256c970cd0401884693af419055df271d471b0157e31d2021c"
+    },
+    {
+      "rank": 1,
+      "prefix_rows": 897,
+      "resumed_rows": 895,
+      "sha256": "4eb6d56c0cb70c6152a8ad27bddbd46fb0d414a8871850d53ca0c40e362c25ad"
+    },
+    {
+      "rank": 2,
+      "prefix_rows": 897,
+      "resumed_rows": 895,
+      "sha256": "a378429c687f8060ead2f0105e682ad523cb8a4083f24a939f28fb3034198360"
+    },
+    {
+      "rank": 3,
+      "prefix_rows": 830,
+      "resumed_rows": 828,
+      "sha256": "abb09ad6657e1441778b56c6c0f4f7547a9016087e5496bfb72c3d4c1520909e"
+    }
+  ],
+  "reconstructed_sha256": "3ebcac045f9315f8b85266543b946ffede057a2b5c83980d33993220e19f86b0",
+  "refusals": {
+    "current_manifest_guard": {
+      "exit_code": 2,
+      "bytes_emitted": 0,
+      "cursor_unchanged": true
+    },
+    "checkpoint_against_new_release": {
+      "exit_code": 2,
+      "bytes_emitted": 0,
+      "cursor_unchanged": true
+    },
+    "wrong_manifest_digest": {
+      "exit_code": 2,
+      "bytes_emitted": 0,
+      "cursor_unchanged": true
+    },
+    "missing_retained_manifest": {
+      "exit_code": 2,
+      "bytes_emitted": 0,
+      "cursor_unchanged": true
+    },
+    "same_size_damage_in_resumed_shard": {
+      "exit_code": 2,
+      "bytes_emitted": 0,
+      "cursor_unchanged": true
+    }
+  },
+  "current_verified_during_historical_shard_damage": true,
+  "repaired_rank_replayed": true
+}

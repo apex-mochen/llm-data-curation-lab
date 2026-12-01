@@ -72,12 +72,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     verify_parser = sub.add_parser("verify", help="verify the ordered training release and every shard")
     verify_parser.add_argument("--release", required=True)
+    verify_parser.add_argument("--snapshot-sha256", help="verify this current or retained release")
 
     read_parser = sub.add_parser("read", help="stream one ranked partition of a training release to stdout")
     read_parser.add_argument("--release", required=True)
     read_parser.add_argument("--rank", type=int, default=0)
     read_parser.add_argument("--world-size", type=int, default=1)
-    read_parser.add_argument("--manifest-sha256", help="expected digest of the published manifest bytes")
+    version = read_parser.add_mutually_exclusive_group()
+    version.add_argument("--manifest-sha256", help="require the current manifest to have this digest")
+    version.add_argument("--snapshot-sha256", help="open this exact current or retained release")
     read_parser.add_argument("--resume", type=Path, help="read a saved reader checkpoint")
     read_parser.add_argument("--save-state", type=Path, help="save the next position after flushing stdout")
     read_parser.add_argument("--limit", type=int, help="maximum rows to emit in this invocation")
@@ -127,6 +130,7 @@ def _read_partition(args):
         world_size=args.world_size,
         checkpoint=checkpoint,
         manifest_sha256=args.manifest_sha256,
+        snapshot_sha256=args.snapshot_sha256,
     ) as reader:
         for line in islice(reader, args.limit):
             sys.stdout.buffer.write(line)
@@ -174,7 +178,7 @@ def main(argv=None) -> int:
         return 0
     elif args.command == "verify":
         try:
-            stats = verify_release(args.release)
+            stats = verify_release(args.release, snapshot_sha256=args.snapshot_sha256)
         except (OSError, ValueError, KeyError) as exc:
             parser.exit(2, f"release verification failed: {exc}\n")
     elif args.command == "mix":
