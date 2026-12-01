@@ -11,6 +11,53 @@ Read `manifest.json` once, then read the files in the order of its `shards` arra
 
 The writer installs immutable, content-addressed shards, then atomically replaces the manifest in the same local filesystem. A failed publication leaves the previous manifest readable. Retrying reruns curation from the beginning to reconstruct its global deduplication state, verifies existing shards, repairs corruption and publishes the new manifest. Unreferenced files may remain after a failed job. Use the manifest for discovery. Concurrent local publishers serialize final file installation with an OS lock. The last completed manifest selects the current release. Tests cover process termination and concurrent writers on local storage. Power-loss durability and object-store transactions remain outside this implementation. Persistent `--exact-db` contents would affect retry decisions, so this mode uses fresh in-memory deduplication state. Its memory use grows with the deduplication index.
 
+## Feeding a training job across ranks
+
+A launcher can compute the SHA-256 of the committed `manifest.json` once and distribute that value to each rank. Each reader checks the manifest against this pin and assigns consecutive **whole shards** to its rank. The first ranks take one extra shard when the division has a remainder. Concatenating the partitions in rank order reconstructs the published byte stream; extra ranks receive zero rows. A full epoch has disjoint coverage. The last shard may be short, so trainers using synchronized updates must still handle uneven batch counts.
+
+```python
+import json
+from itertools import islice
+from curation_lab.release import ReleaseReader
+
+# snapshot_digest comes from the launcher; the checkpoint is None for a fresh epoch.
+with ReleaseReader("release", rank=rank, world_size=world_size,
+                   manifest_sha256=snapshot_digest, checkpoint=checkpoint) as reader:
+    while batch := list(islice(reader, batch_size)):
+        train_step([json.loads(line) for line in batch])
+        save_training_checkpoint(model, optimizer, reader.state_dict())
+```
+
+Persist each rank's reader state with the model and optimizer at the same committed update. It records the next local row, exact manifest identity, rank and world size. Reopening skips completed shards and re-verifies the current shard before resuming mid-shard. A changed manifest, even one with identical output bytes but new provenance, or a different topology invalidates the cursor. A reader already running uses its original manifest for the full iteration. Callers that keep a version of the release available can resume that version.
+
+The reader verifies the length, row count and SHA-256 of every assigned shard before exposing its first line. It reads source storage once per visited shard, buffering up to a 1 MiB spool threshold before spilling to local temporary storage. The buffer can also hold a read block and the current record. Unvisited shards are not opened. The separate `verify` command checks the whole release and its global order. The manifest digest supplied to workers should come from the same trusted publisher.
+
+The CLI emits original UTF-8/LF JSONL on standard output. This example writes the first 1,025 rows for rank 0 and resumes its remaining rows in a new process. The CLI saves its cursor after flushing the emitted bytes; downstream training commits are coordinated by the caller. Use one checkpoint file per rank.
+
+```bash
+pin=$(sha256sum release/manifest.json | cut -d' ' -f1)
+python -m curation_lab.cli read --release release --manifest-sha256 "$pin" --rank 0 --world-size 4 \
+  --limit 1025 --save-state rank-0.json > first.jsonl
+python -m curation_lab.cli read --release release --manifest-sha256 "$pin" --rank 0 --world-size 4 \
+  --resume rank-0.json > remaining.jsonl
+```
+
+### Four-rank replay
+
+The fixture is the 29-shard GSM8K release from the publication experiment below. Four fresh local Python processes start together, read the release via the normal `read` entry point and write a separate JSONL output each. A full-scan reference opens a single-rank reader in each process and discards lines outside that rank's assigned interval. The assigned arm opens a partitioned reader. Both arms use the same launch wrapper, per-shard integrity checks, record filter and output sink. The timed wall clock starts before worker launch and ends after the last worker exits. Digest checks then independently verify per-rank row counts and the SHA-256 of the reconstructed 7,290-row corpus.
+
+| Reader strategy | Shards verified across ranks | Source bytes verified | Median elapsed | Median throughput |
+| --- | ---: | ---: | ---: | ---: |
+| Full scan on each rank | 116 | 17,736,156 | 0.1715 s | 42,517 rows/s |
+| Read assigned shards | 29 | 4,434,039 | 0.1588 s | 45,903 rows/s |
+
+In eight alternating pairs on Windows, each assigned run completed first. Median throughput increased 7.96% on this 4.43 MB local release. Source bytes represent data processed by the verifier, and OS caching can reduce physical disk reads. Both arms produce identical training inputs in all 16 sessions. A separate prefix at row 1,025 and resume produced exactly the full 2,048-row rank-0 digest. These timings include local process startup and output writes. Tokenization, optimizer steps, distributed filesystems and multi-host training were outside this replay. [Timings, bytes and cursor digest](../bench/release_reader_results.json)
+
+```bash
+python -m bench.bench_release_reader --release release-replay/pair-0-direct \
+  --world-size 4 --pairs 8 --output reader-replay/results.json
+```
+
 ## Measured replay
 
 The benchmark pins both GSM8K source files by Git revision and SHA-256. Each row joins the public question and answer. The input contains all 7,473 training records plus 64 repeated training examples and 64 copied test examples. The 1,319 official test records supply the held-out n-gram reference. The workload enables exact deduplication, the default quality filters and 13-gram decontamination. Separate regression tests exercise the MinHash and SimHash paths. [Source dataset](https://github.com/openai/grade-school-math/tree/3101c7d5072418e28b9008a6636bde82a006892c/grade_school_math/data)

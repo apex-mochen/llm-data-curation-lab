@@ -19,6 +19,8 @@ production framework.
 For the narrative version — decisions, failed experiments and limits — see
 [docs/CASE-STUDY.md](docs/CASE-STUDY.md).
 
+The [training release reader](docs/SHARDED-RELEASE.md#feeding-a-training-job-across-ranks) assigns verified JSONL shards to ranks and restores the data position with a model checkpoint. In the published four-process GSM8K replay, the ranks read 75% fewer source bytes and reconstructed the same 7,290 records after partitioning.
+
 ## Why this project exists
 
 Most "data engineering" portfolio projects stop at `pandas.read_csv` + a few

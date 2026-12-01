@@ -9,13 +9,15 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
-def _measure(stream, corpus=None):
+def _measure(stream, corpus=None, copy=None):
     digest = hashlib.sha256()
     size = rows = 0
     for block in iter(lambda: stream.read(1024 * 1024), b""):
         digest.update(block)
         if corpus is not None:
             corpus.update(block)
+        if copy is not None:
+            copy.write(block)
         size += len(block)
         rows += block.count(b"\n")
     return size, rows, digest.hexdigest()
@@ -113,16 +115,14 @@ class ReleaseWriter:
                 Path(self.stream.name).unlink(missing_ok=True)
 
 
-def verify_release(directory):
-    """Read every published byte and check the declared training order and shard boundaries."""
-    root = Path(directory)
-    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+def _load_manifest(root):
+    data = (root / "manifest.json").read_bytes()
+    manifest = json.loads(data)
     if not isinstance(manifest, dict) or manifest.get("format") != "curation-jsonl-v1":
         raise ValueError("invalid release manifest format")
     shards = manifest.get("shards")
     if not isinstance(shards, list) or type(manifest.get("shard_rows")) is not int or manifest["shard_rows"] <= 0:
         raise ValueError("invalid shard layout")
-    corpus = hashlib.sha256()
     size = rows = 0
     for i, shard in enumerate(shards):
         if not isinstance(shard, dict):
@@ -131,17 +131,123 @@ def verify_release(directory):
         if (
             not isinstance(digest, str)
             or not re.fullmatch("[0-9a-f]{64}", digest)
-            or shard["path"] != f"{digest}.jsonl"
+            or shard.get("path") != f"{digest}.jsonl"
         ):
             raise ValueError(f"invalid digest or shard path at position {i}")
-        with (root / shard["path"]).open("rb") as fin:
-            nbytes, nrows, actual = _measure(fin, corpus)
-        if (nbytes, nrows, actual) != (shard["bytes"], shard["rows"], digest):
-            raise ValueError(f"shard verification failed at position {i}: {shard['path']}")
-        if not 0 < nrows <= manifest["shard_rows"] or (i < len(shards) - 1 and nrows != manifest["shard_rows"]):
+        nrows, nbytes = shard.get("rows"), shard.get("bytes")
+        if (
+            type(nrows) is not int
+            or not 0 < nrows <= manifest["shard_rows"]
+            or type(nbytes) is not int
+            or nbytes < nrows
+        ):
+            raise ValueError(f"invalid shard boundary at position {i}")
+        if i < len(shards) - 1 and nrows != manifest["shard_rows"]:
             raise ValueError(f"invalid shard boundary at position {i}")
         size += nbytes
         rows += nrows
-    if (size, rows, corpus.hexdigest()) != (manifest["bytes"], manifest["rows"], manifest["sha256"]):
+    if (
+        type(manifest.get("rows")) is not int
+        or type(manifest.get("bytes")) is not int
+        or (size, rows) != (manifest["bytes"], manifest["rows"])
+        or not isinstance(manifest.get("sha256"), str)
+        or not re.fullmatch("[0-9a-f]{64}", manifest["sha256"])
+    ):
+        raise ValueError("invalid release totals or ordered corpus digest")
+    return manifest, hashlib.sha256(data).hexdigest()
+
+
+def _read_shard(root, shard, *, corpus=None, copy=None):
+    with (root / shard["path"]).open("rb") as stream:
+        actual = _measure(stream, corpus, copy)
+    if actual != (shard["bytes"], shard["rows"], shard["sha256"]):
+        raise ValueError(f"shard verification failed: {shard['path']}")
+
+
+def verify_release(directory):
+    """Read every published byte and check the declared training order and shard boundaries."""
+    root = Path(directory)
+    manifest, _ = _load_manifest(root)
+    corpus = hashlib.sha256()
+    for shard in manifest["shards"]:
+        _read_shard(root, shard, corpus=corpus)
+    if corpus.hexdigest() != manifest["sha256"]:
         raise ValueError("release totals or ordered corpus digest differ")
-    return {"shards": len(shards), "rows": rows, "bytes": size, "sha256": corpus.hexdigest()}
+    return {
+        "shards": len(manifest["shards"]),
+        "rows": manifest["rows"],
+        "bytes": manifest["bytes"],
+        "sha256": corpus.hexdigest(),
+    }
+
+
+class ReleaseReader:
+    """Iterate verified JSONL bytes for one rank. Save state_dict() with the trainer checkpoint."""
+
+    def __init__(self, directory, *, rank=0, world_size=1, checkpoint=None, manifest_sha256=None):
+        if type(world_size) is not int or type(rank) is not int or not 0 <= rank < world_size:
+            raise ValueError("rank must be in [0, world_size)")
+        self.root = Path(directory)
+        manifest, self.manifest_sha256 = _load_manifest(self.root)
+        if manifest_sha256 is not None and self.manifest_sha256 != manifest_sha256:
+            raise ValueError("release manifest differs from the requested snapshot")
+        self.rank, self.world_size = rank, world_size
+        per_rank, extra = divmod(len(manifest["shards"]), world_size)
+        first = rank * per_rank + min(rank, extra)
+        self._shards = manifest["shards"][first : first + per_rank + (rank < extra)]
+        self._shard_rows = manifest["shard_rows"]
+        self.num_rows = sum(s["rows"] for s in self._shards)
+        self._position = 0
+        if checkpoint is not None:
+            if not isinstance(checkpoint, dict) or any(
+                type(checkpoint.get(key)) is not int for key in ("version", "rank", "world_size", "next_row")
+            ):
+                raise ValueError("invalid reader checkpoint")
+            position = checkpoint["next_row"]
+            self._position = position
+            if not 0 <= position <= self.num_rows or checkpoint != self.state_dict():
+                raise ValueError("checkpoint does not match this release, rank or row range")
+        self._iterator = self._lines()
+
+    def state_dict(self):
+        return {
+            "version": 1,
+            "manifest_sha256": self.manifest_sha256,
+            "rank": self.rank,
+            "world_size": self.world_size,
+            "next_row": self._position,
+        }
+
+    def _lines(self):
+        if self._position == self.num_rows:
+            return
+        start, skip = divmod(self._position, self._shard_rows)
+        for shard in self._shards[start:]:
+            # Read storage once. Finish verification before exposing the first row.
+            with tempfile.SpooledTemporaryFile(max_size=1024 * 1024) as verified:
+                _read_shard(self.root, shard, copy=verified)
+                verified.seek(-1, os.SEEK_END)
+                if verified.read(1) != b"\n":
+                    raise ValueError(f"unterminated JSONL record in {shard['path']}")
+                verified.seek(0)
+                for _ in range(skip):
+                    verified.readline()
+                skip = 0
+                for line in verified:
+                    self._position += 1
+                    yield line
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return next(self._iterator)
+
+    def close(self):
+        self._iterator.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()

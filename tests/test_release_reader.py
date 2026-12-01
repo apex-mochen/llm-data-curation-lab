@@ -1,0 +1,112 @@
+import hashlib
+import json
+import subprocess
+import sys
+from itertools import islice
+
+import pytest
+
+from curation_lab import release
+from curation_lab.release import ReleaseReader, ReleaseWriter
+
+
+def publish(path, n, shard_rows=3, version=0):
+    rows = [json.dumps({"id": i, "text": "文"}, ensure_ascii=False).encode("utf8") + b"\n" for i in range(n)]
+    with ReleaseWriter(path, shard_rows, {"version": version}) as out:
+        for line in rows:
+            out.write(line.decode())
+    return rows
+
+
+@pytest.mark.parametrize("n,world", [(11, 3), (10, 1), (4, 7), (0, 3), (1, 1)])
+def test_rank_partition_and_every_checkpoint(tmp_path, n, world):
+    rows = publish(tmp_path, n)
+    joined = []
+    for rank in range(world):
+        kwargs = {"rank": rank, "world_size": world}
+        with ReleaseReader(tmp_path, **kwargs) as reader:
+            part = list(reader)
+            assert len(part) == reader.num_rows
+        joined.extend(part)
+        for split in range(len(part) + 1):
+            with ReleaseReader(tmp_path, **kwargs) as reader:
+                assert list(islice(reader, split)) == part[:split]
+                state = reader.state_dict()
+            with ReleaseReader(tmp_path, **kwargs, checkpoint=state) as restarted:
+                assert list(restarted) == part[split:]
+    assert joined == rows
+
+
+def test_snapshot_and_topology_are_pinned(tmp_path):
+    rows = publish(tmp_path, 7)
+    old = ReleaseReader(tmp_path, rank=0, world_size=2)
+    state = old.state_dict()
+    with pytest.raises(ValueError, match="checkpoint"):
+        ReleaseReader(tmp_path, checkpoint=state)
+    with pytest.raises(ValueError, match="checkpoint"):
+        ReleaseReader(tmp_path, world_size=2, rank=1, checkpoint=state)
+    publish(tmp_path, 7, version=1)
+    with pytest.raises(ValueError, match="checkpoint"):
+        ReleaseReader(tmp_path, rank=0, world_size=2, checkpoint=state)
+    with pytest.raises(ValueError, match="snapshot"):
+        ReleaseReader(tmp_path, manifest_sha256=old.manifest_sha256)
+    assert list(old) == rows[:6]
+
+
+def test_touched_shards_read_once_and_detect_corruption_before_yield(tmp_path, monkeypatch):
+    rows = publish(tmp_path, 10)
+    seen = []
+    original = release._read_shard
+
+    def observe(root, shard, **kwargs):
+        seen.append(shard["path"])
+        return original(root, shard, **kwargs)
+
+    monkeypatch.setattr(release, "_read_shard", observe)
+    reader = ReleaseReader(tmp_path, rank=1, world_size=2)
+    assert list(reader) == rows[6:]
+    assert len(set(seen)) == len(seen) == 2
+    first = tmp_path / seen[0]
+    data = first.read_bytes()
+    first.write_bytes(data[:-2] + b"x\n")  # Damage the final row, even a request for the first must fail.
+    reader = ReleaseReader(tmp_path, rank=1, world_size=2)
+    with pytest.raises(ValueError, match="verification"):
+        next(reader)
+    assert reader.state_dict()["next_row"] == 0
+
+
+def test_resume_skips_prior_shards_and_spills_large_shard(tmp_path):
+    rows = [b'{"text":"' + b"x" * (1024 * 1024) + b'"}\n', b'{"id":2}\n']
+    with ReleaseWriter(tmp_path, 1, {}) as out:
+        for row in rows:
+            out.write(row.decode())
+    with ReleaseReader(tmp_path) as reader:
+        assert next(reader) == rows[0]
+        state = reader.state_dict()
+    first = tmp_path / (hashlib.sha256(rows[0]).hexdigest() + ".jsonl")
+    first.unlink()
+    assert list(ReleaseReader(tmp_path, checkpoint=state)) == rows[1:]
+
+
+@pytest.mark.parametrize(
+    "key,value", [("version", True), ("rank", False), ("world_size", 0), ("next_row", -1), ("next_row", 9)]
+)
+def test_malformed_cursor_fails_before_opening_a_shard(tmp_path, key, value):
+    publish(tmp_path, 2)
+    state = ReleaseReader(tmp_path).state_dict()
+    state[key] = value
+    with pytest.raises(ValueError, match="checkpoint"):
+        ReleaseReader(tmp_path, checkpoint=state)
+
+
+def test_cli_checkpoints_after_output_and_rejects_changed_release(tmp_path):
+    root, state = tmp_path / "release", tmp_path / "state.json"
+    rows = publish(root, 6)
+    cmd = [sys.executable, "-m", "curation_lab.cli", "read", "--release", str(root)]
+    p = subprocess.run([*cmd, "--save-state", str(state), "--limit", "2"], check=True, capture_output=True)
+    assert p.stdout == b"".join(rows[:2])
+    saved = state.read_bytes()
+    assert subprocess.check_output([*cmd, "--resume", str(state)]) == b"".join(rows[2:])
+    publish(root, 5)
+    p = subprocess.run([*cmd, "--resume", str(state), "--save-state", str(state)], capture_output=True)
+    assert p.returncode == 2 and not p.stdout and state.read_bytes() == saved

@@ -1,0 +1,184 @@
+{
+  "release": {
+    "shards": 29,
+    "rows": 7290,
+    "bytes": 4434039,
+    "sha256": "3ebcac045f9315f8b85266543b946ffede057a2b5c83980d33993220e19f86b0"
+  },
+  "manifest_sha256": "ab9a14024f458615fe2144abd8d48b176839d679ce48fa6bc8c0437992047c7a",
+  "world_size": 4,
+  "rank_ranges": [
+    [
+      0,
+      2048
+    ],
+    [
+      2048,
+      3840
+    ],
+    [
+      3840,
+      5632
+    ],
+    [
+      5632,
+      7290
+    ]
+  ],
+  "restart": {
+    "rank": 0,
+    "rank_rows": 2048,
+    "checkpoint_next_row": 1025,
+    "sha256": "f91706c3735b11256c970cd0401884693af419055df271d471b0157e31d2021c"
+  },
+  "summary": {
+    "scan": {
+      "median_seconds": 0.17146155005320907,
+      "rows_per_second": 42516.82081339939
+    },
+    "assigned": {
+      "median_seconds": 0.15881245001219213,
+      "rows_per_second": 45903.20216985723
+    }
+  },
+  "trials": [
+    {
+      "pair": 1,
+      "order": [
+        "scan",
+        "assigned"
+      ],
+      "scan": {
+        "seconds": 0.16904970002360642,
+        "verified_bytes": 17736156,
+        "shards_read": 116
+      },
+      "assigned": {
+        "seconds": 0.15742140007205307,
+        "verified_bytes": 4434039,
+        "shards_read": 29
+      }
+    },
+    {
+      "pair": 2,
+      "order": [
+        "assigned",
+        "scan"
+      ],
+      "assigned": {
+        "seconds": 0.1589301999192685,
+        "verified_bytes": 4434039,
+        "shards_read": 29
+      },
+      "scan": {
+        "seconds": 0.17061070003546774,
+        "verified_bytes": 17736156,
+        "shards_read": 116
+      }
+    },
+    {
+      "pair": 3,
+      "order": [
+        "scan",
+        "assigned"
+      ],
+      "scan": {
+        "seconds": 0.1723124000709504,
+        "verified_bytes": 17736156,
+        "shards_read": 116
+      },
+      "assigned": {
+        "seconds": 0.15869470010511577,
+        "verified_bytes": 4434039,
+        "shards_read": 29
+      }
+    },
+    {
+      "pair": 4,
+      "order": [
+        "assigned",
+        "scan"
+      ],
+      "assigned": {
+        "seconds": 0.15103910001926124,
+        "verified_bytes": 4434039,
+        "shards_read": 29
+      },
+      "scan": {
+        "seconds": 0.170517300022766,
+        "verified_bytes": 17736156,
+        "shards_read": 116
+      }
+    },
+    {
+      "pair": 5,
+      "order": [
+        "scan",
+        "assigned"
+      ],
+      "scan": {
+        "seconds": 0.16998120001517236,
+        "verified_bytes": 17736156,
+        "shards_read": 116
+      },
+      "assigned": {
+        "seconds": 0.16930509987287223,
+        "verified_bytes": 4434039,
+        "shards_read": 29
+      }
+    },
+    {
+      "pair": 6,
+      "order": [
+        "assigned",
+        "scan"
+      ],
+      "assigned": {
+        "seconds": 0.1590824997983873,
+        "verified_bytes": 4434039,
+        "shards_read": 29
+      },
+      "scan": {
+        "seconds": 0.1741612998303026,
+        "verified_bytes": 17736156,
+        "shards_read": 116
+      }
+    },
+    {
+      "pair": 7,
+      "order": [
+        "scan",
+        "assigned"
+      ],
+      "scan": {
+        "seconds": 0.1753388000652194,
+        "verified_bytes": 17736156,
+        "shards_read": 116
+      },
+      "assigned": {
+        "seconds": 0.164939200039953,
+        "verified_bytes": 4434039,
+        "shards_read": 29
+      }
+    },
+    {
+      "pair": 8,
+      "order": [
+        "assigned",
+        "scan"
+      ],
+      "assigned": {
+        "seconds": 0.15718149999156594,
+        "verified_bytes": 4434039,
+        "shards_read": 29
+      },
+      "scan": {
+        "seconds": 0.18600989994592965,
+        "verified_bytes": 17736156,
+        "shards_read": 116
+      }
+    }
+  ],
+  "python": "3.12.14",
+  "platform": "Windows"
+}

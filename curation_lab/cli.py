@@ -2,13 +2,17 @@
 
 import argparse
 import json
+import os
+import sys
+import tempfile
+from itertools import islice
 from pathlib import Path
 
 from .filters import FilterConfig
 from .lsh_params import optimal_lsh_params
 from .mixing import MixSource, mix_jsonl, mix_jsonl_quality, mix_jsonl_temperature
 from .pipeline import PipelineConfig, run
-from .release import verify_release
+from .release import ReleaseReader, verify_release
 
 
 def _parse_source(spec: str) -> MixSource:
@@ -69,6 +73,15 @@ def build_parser() -> argparse.ArgumentParser:
     verify_parser = sub.add_parser("verify", help="verify the ordered training release and every shard")
     verify_parser.add_argument("--release", required=True)
 
+    read_parser = sub.add_parser("read", help="stream one ranked partition of a training release to stdout")
+    read_parser.add_argument("--release", required=True)
+    read_parser.add_argument("--rank", type=int, default=0)
+    read_parser.add_argument("--world-size", type=int, default=1)
+    read_parser.add_argument("--manifest-sha256", help="expected digest of the published manifest bytes")
+    read_parser.add_argument("--resume", type=Path, help="read a saved reader checkpoint")
+    read_parser.add_argument("--save-state", type=Path, help="save the next position after flushing stdout")
+    read_parser.add_argument("--limit", type=int, help="maximum rows to emit in this invocation")
+
     mix_parser = sub.add_parser("mix", help="weighted mix of JSONL sources")
     mix_parser.add_argument(
         "--input",
@@ -102,6 +115,33 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _read_partition(args):
+    if args.limit is not None and args.limit < 0:
+        raise ValueError("--limit must be nonnegative")
+    if args.save_state and args.save_state.resolve().is_relative_to(Path(args.release).resolve()):
+        raise ValueError("save the reader checkpoint outside the release directory")
+    checkpoint = json.loads(args.resume.read_bytes()) if args.resume else None
+    with ReleaseReader(
+        args.release,
+        rank=args.rank,
+        world_size=args.world_size,
+        checkpoint=checkpoint,
+        manifest_sha256=args.manifest_sha256,
+    ) as reader:
+        for line in islice(reader, args.limit):
+            sys.stdout.buffer.write(line)
+        sys.stdout.buffer.flush()
+        if args.save_state:
+            pending = tempfile.NamedTemporaryFile("w", dir=args.save_state.parent, delete=False, encoding="utf-8")
+            try:
+                with pending:
+                    json.dump(reader.state_dict(), pending)
+                    pending.write("\n")
+                os.replace(pending.name, args.save_state)
+            finally:
+                Path(pending.name).unlink(missing_ok=True)
+
+
 def main(argv=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -126,6 +166,12 @@ def main(argv=None) -> int:
         stats = run(
             args.input, args.output, eval_path=args.eval, config=config, limit=args.limit, shard_rows=args.shard_rows
         )
+    elif args.command == "read":
+        try:
+            _read_partition(args)
+        except (ValueError, OSError) as exc:
+            parser.exit(2, f"release read failed: {exc}\n")
+        return 0
     elif args.command == "verify":
         try:
             stats = verify_release(args.release)
