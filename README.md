@@ -25,7 +25,7 @@ The reader can also [resume a previous corpus version](docs/SHARDED-RELEASE.md#r
 
 For training jobs with more ranks than shards, the reader can [balance examples across ranks](docs/SHARDED-RELEASE.md#balancing-examples-across-training-ranks). Reading the same 29-shard release at 32 ranks gave each rank 227–228 examples and preserved the full epoch across checkpoint recovery. Verifying shared boundary shards raised total source reads from 4.43 MB to 9.27 MB.
 
-On a single shared 4.43 MB shard, [buffering each rank's assigned rows](docs/SHARDED-RELEASE.md#reading-part-of-a-large-shared-shard) reduced temporary buffer writes from 141.89 MB to 4.43 MB across 32 local readers. Every rank verified the full source. Median epoch throughput rose from 17,183 to 21,598 rows/s.
+On a single shared 4.43 MB shard, [buffering each rank's assigned rows](docs/SHARDED-RELEASE.md#reading-part-of-a-large-shared-shard) reduced temporary buffer writes from 141.89 MB to 4.43 MB. In each run, one process read 32 local rank partitions sequentially and wrote the full epoch. Including startup and output, median throughput rose from 17,183 to 21,598 rows/s. With 29 small shards it measured 35,834 and 36,466 rows/s.
 
 ## Why this project exists
 

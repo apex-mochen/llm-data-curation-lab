@@ -1,6 +1,7 @@
 {
   "python": "3.12.14",
   "platform": "Windows-11-10.0.26200-SP0",
+  "scope": "One fresh process per arm reads rank partitions sequentially on local storage; wall time includes startup, JSONL output and exit.",
   "reader_source_sha256": {
     "before": "9249e94af42c3a4a7e710743d4cff5ee0bf563c201ed1cd8b9847c93f3e5e9fb",
     "after": "ac6e91934a925ea33b162b3067cb594f5f335a4706ab3d3e25b2e35979c63eef"

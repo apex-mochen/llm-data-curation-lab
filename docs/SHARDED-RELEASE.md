@@ -74,7 +74,9 @@ The replay used the same 7,290 curated GSM8K examples and 32 row-balanced ranks 
 | 1 shared shard, 4.43 MB | 141,889,248 | 141,889,248 → 4,434,039 | 32 → 0 | 17,183 → 21,598 |
 | 29 shards, each below 1 MiB | 9,267,065 | 9,267,065 → 9,267,065 | 0 → 0 | 35,834 → 36,466 |
 
-On the shared shard, the reader cut verification-buffer writes by 96.875% and delivered 25.69% more rows per second. The small-shard control uses the existing full-shard buffer. Its 1.76% timing difference measures local run variation. In a separate run, each rank saved its cursor halfway through its partition and then resumed. The shared-shard baseline moved 64 buffers to disk, while the updated reader completed both halves from memory and reproduced the same epoch. These measurements cover sequential local consumers. Parallel trainer throughput depends on storage and training workload.
+The four whole-epoch times for the single large shard ranged from 0.407–0.431 s on the baseline and 0.321–0.343 s on the updated reader. On the 29-shard control they ranged from 0.198–0.208 s and 0.196–0.206 s, respectively.
+
+On the shared shard, the reader cut verification-buffer writes by 96.875% and delivered 25.69% more rows per second. The small-shard control uses the existing full-shard buffer. Its 1.76% timing difference falls within the observed run variation. In a separate run, each rank saved its cursor halfway through its partition and then resumed. The shared-shard baseline moved 64 buffers to disk, while the updated reader completed both halves from memory and reproduced the same epoch. Each process used local storage and consumed its 32 rank partitions sequentially. Measuring simultaneous training ranks or network storage requires a separate replay.
 
 ```bash
 git worktree add --detach ../reader-before 4886b515a8f77a0d3b230af11c1e46950c0dfba1

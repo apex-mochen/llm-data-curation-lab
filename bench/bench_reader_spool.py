@@ -157,6 +157,10 @@ if __name__ == "__main__":
         result = dict(
             python=platform.python_version(),
             platform=platform.platform(),
+            scope=(
+                "One fresh process per arm reads rank partitions sequentially on local storage; "
+                "wall time includes startup, JSONL output and exit."
+            ),
             reader_source_sha256={
                 name: hashlib.sha256((tree / "curation_lab/release.py").read_bytes()).hexdigest()
                 for name, tree in (("before", a.before), ("after", a.after))
