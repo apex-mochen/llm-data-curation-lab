@@ -51,6 +51,8 @@ def test_two_occurrences_retry_and_snapshot(tmp_path, capsys):
                 str(manifest),
                 "--output",
                 str(release),
+                "--expected-scored-manifest-sha256",
+                hashlib.sha256(manifest.read_bytes()).hexdigest(),
                 "--shard-rows",
                 "1",
             ]
@@ -73,6 +75,22 @@ def test_two_occurrences_retry_and_snapshot(tmp_path, capsys):
     ]:
         with pytest.raises(ValueError, match=error):
             restore_review_order(release, bad, snapshot_sha256=snapshot)
+
+
+def test_source_receipt_rejects_self_consistent_uncited_shard(tmp_path):
+    queue, manifest, _ = fixture(tmp_path)
+    release = tmp_path / "release"
+    pins = {
+        "expected_queue_sha256": hashlib.sha256(queue.read_bytes()).hexdigest(),
+        "expected_scored_manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
+    }
+    snapshot = publish_review_queue(queue, manifest, release, **pins)["snapshot_sha256"]
+    changed = json.loads(manifest.read_bytes())
+    changed["shards"].append(changed["shards"][0])
+    manifest.write_text(json.dumps(changed))
+    with pytest.raises(ValueError, match="scored manifest differs"):
+        publish_review_queue(queue, manifest, release, **pins)
+    assert hashlib.sha256((release / "manifest.json").read_bytes()).hexdigest() == snapshot
 
 
 @pytest.mark.parametrize(

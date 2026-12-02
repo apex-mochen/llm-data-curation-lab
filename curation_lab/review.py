@@ -23,12 +23,24 @@ def _line(obj):
     return json.dumps(obj, ensure_ascii=False, sort_keys=True, allow_nan=False, separators=(",", ":")) + "\n"
 
 
-def publish_review_queue(queue, scored_manifest, release, *, shard_rows=128, id_key="id", expected_queue_sha256=None):
+def publish_review_queue(
+    queue,
+    scored_manifest,
+    release,
+    *,
+    shard_rows=128,
+    id_key="id",
+    expected_queue_sha256=None,
+    expected_scored_manifest_sha256=None,
+):
     """Publish a finite JSON-compatible Parquet review queue after verifying its cited source rows."""
     import pyarrow.parquet as pq
 
     manifest_path = Path(scored_manifest)
     manifest_bytes = manifest_path.read_bytes()
+    manifest_digest = hashlib.sha256(manifest_bytes).hexdigest()
+    if expected_scored_manifest_sha256 is not None and manifest_digest != expected_scored_manifest_sha256:
+        raise ValueError("scored manifest differs from the supplied upstream SHA-256")
     manifest = json.loads(manifest_bytes)
     if not isinstance(manifest, dict) or manifest.get("version") != 1 or not isinstance(manifest.get("shards"), list):
         raise ValueError("expected a Data-Juicer v1 scored-shard manifest")
@@ -109,7 +121,7 @@ def publish_review_queue(queue, scored_manifest, release, *, shard_rows=128, id_
         "purpose": PURPOSE,
         "id_key": id_key,
         "queue_sha256": queue_sha,
-        "scored_manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+        "scored_manifest_sha256": manifest_digest,
         "scored_shards": [{"sha256": entry["sha256"], "rows": entry["rows"]} for entry in shards],
     }
     with ReleaseWriter(release, shard_rows, provenance) as writer:

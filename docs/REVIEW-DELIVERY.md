@@ -7,12 +7,14 @@ A review team may split a ranked contamination queue among workers and receive d
 ```sh
 python -m pip install -e '.[review]'
 curation-lab publish-review --queue queue.parquet --scored-manifest scores.json \
-  --expected-queue-sha256 "$UPSTREAM_QUEUE_SHA256" --output review-release --shard-rows 64
+  --expected-queue-sha256 "$UPSTREAM_QUEUE_SHA256" \
+  --expected-scored-manifest-sha256 "$UPSTREAM_SCORED_MANIFEST_SHA256" \
+  --output review-release --shard-rows 64
 ```
 
 The command accepts one explained Data-Juicer Parquet queue, UTF-8 JSON-compatible payloads with finite numbers and an ordered v1 scored-shard manifest. Each selected record must carry a unique string or integer ID. Use `--id-key` if the column is named differently. Source paths resolve relative to the scored manifest.
 
-For a handoff, take the expected queue digest from the producer's trusted receipt. This detects a changed winning occurrence even if both occurrences have the same ID and suite. Omitting the pin leaves the command with local structural, payload and citation checks. For source authenticity, separately compare the scored manifest's ordered shard descriptors to the trusted receipt; the replay below does this before publication.
+For a handoff, obtain both expected SHA-256 digests through a trusted producer receipt. The queue pin detects a changed winning occurrence even if two occurrences share the same ID and suite. The scored-manifest pin checks the exact manifest bytes before reading the queue or opening any scored shard. It binds the ordered source collection, including shards that contribute zero selected records. Changes in JSON whitespace or line endings also require a new receipt. A digest calculated from the inbound copy identifies that copy; independent producer digests let the consumer verify what the producer intended to deliver. Either pin is optional for local use.
 
 Before publication the adapter hashes every scored shard, verifies its row count and checks that each cited shard, row group and row points to an occurrence of the selected ID. It compares the exported payload, including all suite scores, against the cited occurrences. Different occurrences of the same ID can legitimately earn different seats. At least one occurrence must match the selected representative in full. The upstream selector determines which suite or group earns a seat. The adapter preserves those labels and their original order.
 
@@ -51,4 +53,16 @@ Reproduce the upstream inputs first, keeping both the generated working director
 ```sh
 python -m pip install -e '.[review]' 'ray[data]==2.52.0' 'pandas==2.3.3' 'pyarrow==26.0.1'
 python bench/bench_review_delivery.py group-routing-work group-routing/results.json delivery-work --report replay.json
+```
+
+### Replaying a changed scored manifest
+
+The source-receipt replay reads the previously published SHA-256 values and snapshots for the same three layouts, each with 35,189 scored rows. With both producer pins, all three restored their original snapshots. All 957 assignments matched their input records and original ordered JSONL digests, including ordinals, nested suite scores and citation coordinates. [Original independent receipts](../bench/review_delivery_results.json)
+
+For each layout the replay then appended a correctly checksummed copy of one scored shard under a fresh name, keeping the original queue file and every citation. A control publication with only the queue pin accepted the enlarged manifest and produced identical assignments under a new snapshot. With both pins, the publisher rejected each substitution. Each prior release manifest was byte-identical after rejection and could still be read by the original snapshot ID. This checks review lineage. Evaluating the accuracy of the contamination decisions requires separate labels. [Results for all three layouts](../bench/review_source_pin_results.json)
+
+Use the same `group-routing-work` directory prepared above and the project's `review` extra. This check runs locally and uses temporary directories for the alternate manifests and releases.
+
+```sh
+python bench/bench_review_source_pin.py group-routing-work --report source-pin-replay.json
 ```

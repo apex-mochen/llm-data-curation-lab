@@ -98,6 +98,7 @@ def build_parser() -> argparse.ArgumentParser:
     review.add_argument("--output", type=Path, required=True)
     review.add_argument("--id-key", default="id")
     review.add_argument("--expected-queue-sha256", help="pin the queue to an independent upstream receipt")
+    review.add_argument("--expected-scored-manifest-sha256", help="pin the exact bytes of the scored-shard manifest")
     review.add_argument("--shard-rows", type=int, default=128)
 
     mix_parser = sub.add_parser("mix", help="weighted mix of JSONL sources")
@@ -195,6 +196,7 @@ def main(argv=None) -> int:
                 id_key=args.id_key,
                 shard_rows=args.shard_rows,
                 expected_queue_sha256=args.expected_queue_sha256,
+                expected_scored_manifest_sha256=args.expected_scored_manifest_sha256,
             )
         except ModuleNotFoundError as exc:
             if exc.name != "pyarrow":

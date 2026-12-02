@@ -1,0 +1,38 @@
+{
+  "receipt": "bench/review_delivery_results.json",
+  "runs": [
+    {
+      "layout": "source",
+      "queue_sha256": "71ffb43ed49b1d9a7dc66aa3386f17b8e54e5a545f4f15f75c24a5f2a4c451a1",
+      "trusted_scored_manifest_sha256": "a29ffaacfd973713ca6993eae7a2001ac7b1ac92bb9f20cee1829da6d1437416",
+      "alternate_scored_manifest_sha256": "f8241fcdf36fa4a35dc18db8fc3a4074bfaeec8d380e87fde151b27cd9705715",
+      "uncited_shard_rows": 8797,
+      "ordered_jsonl_sha256": "aa6f25d2529d40c43f47d0157c4f61b375e1bbf1fdbf9d67824cf421c64db825",
+      "assignments": 319,
+      "original_snapshot_after_rejection": "accfbd71dcf860e6a27784bf226a51043bf8eb6f7638d9a578d2e77fa1325dd6",
+      "alternate_snapshot_with_only_queue_pin": "596e1a52d11eb1a9c774f8fac3719b377654714babe27dd20021d22c32d6cb98"
+    },
+    {
+      "layout": "partitioned",
+      "queue_sha256": "2e634504644b8f6e331b33eaa9c077138f48d6a082a78ada20d21c9b3f85c025",
+      "trusted_scored_manifest_sha256": "62c536b307ac910f10a821598583c8f2ec055cb06ff67c377dc8cc38f918b5ee",
+      "alternate_scored_manifest_sha256": "1c69a77e4b8ed1826cd5c75a00e83f1dff87e8a0be333a6ec1288b61ac20e4b4",
+      "uncited_shard_rows": 8775,
+      "ordered_jsonl_sha256": "49a1186c432f7cd2ad2503f2ba64251ee2f6055fb535e136f10c910e5cdbc358",
+      "assignments": 319,
+      "original_snapshot_after_rejection": "2d5df7600033ac0f3b37d1b6cb82f0052fc3d5650fb5f43c4fdc8f8c362ab939",
+      "alternate_snapshot_with_only_queue_pin": "784af05b08c4c892e880f1e35ba297af432ea3b7c7352a17ee9e8be051f34ea7"
+    },
+    {
+      "layout": "interleaved",
+      "queue_sha256": "3130aa16264a7242cae3a62fa79e7d38f89e55af1615b7787606920b34764220",
+      "trusted_scored_manifest_sha256": "3c67186b3ac970bccd280a7245c234a69ba9cf9eefdb29e1767e9a13bda8fdcf",
+      "alternate_scored_manifest_sha256": "ec301ca4f8b649cde262ac99928806b0f885b157f1c3ada549b52c499371be56",
+      "uncited_shard_rows": 8797,
+      "ordered_jsonl_sha256": "0fe454fa371891ab8f86792a44aa93dd2931de4d8689987e70ae739aa05f3b33",
+      "assignments": 319,
+      "original_snapshot_after_rejection": "f42a69ae8edd2af5f1bd84449e35b3dd752c4978ccad2d12eb4188b1bcb30501",
+      "alternate_snapshot_with_only_queue_pin": "9436b9bd24af3eb19ba9a9da7d735af9a876934213b73f44dc944d1864d2b3f6"
+    }
+  ]
+}
