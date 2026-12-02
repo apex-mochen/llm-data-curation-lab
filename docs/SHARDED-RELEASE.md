@@ -63,6 +63,24 @@ At 32 ranks, row partitioning gave every rank 28 complete batches and verified 2
 python -m bench.bench_reader_balance --cache ./gsm8k-cache --output balance.json
 ```
 
+### Reading part of a large shared shard
+
+For a shard over 1 MiB, a rank needing only a prefix, middle range or suffix now copies just those rows into its verification buffer. It still hashes every source byte, counts every LF and checks the shard terminator before yielding rows. A failure anywhere in the shard prevents delivery from that shard. The same path applies when a checkpoint resumes partway through a shard. A selected range larger than the in-memory spool limit can still spill to disk.
+
+The replay used the same 7,290 curated GSM8K examples and 32 row-balanced ranks with two physical layouts. Each fresh process invoked the public `read` entry point for the ranks sequentially and wrote the combined output to disk. Timings include process startup, output flush and exit. Both versions verified the same number of source bytes, and every run matched the independent byte boundary of every rank and the original corpus SHA-256. Each throughput figure uses four alternating paired runs. [Individual measurements](../bench/reader_spool_results.json)
+
+| Layout | Source bytes verified per epoch | Verification buffer bytes written, before → after | Spools moved to disk, before → after | Median rows/s, before → after |
+|---|---:|---:|---:|---:|
+| 1 shared shard, 4.43 MB | 141,889,248 | 141,889,248 → 4,434,039 | 32 → 0 | 17,183 → 21,598 |
+| 29 shards, each below 1 MiB | 9,267,065 | 9,267,065 → 9,267,065 | 0 → 0 | 35,834 → 36,466 |
+
+On the shared shard, the reader cut verification-buffer writes by 96.875% and delivered 25.69% more rows per second. The small-shard control uses the existing full-shard buffer. Its 1.76% timing difference measures local run variation. In a separate run, each rank saved its cursor halfway through its partition and then resumed. The shared-shard baseline moved 64 buffers to disk, while the updated reader completed both halves from memory and reproduced the same epoch. These measurements cover sequential local consumers. Parallel trainer throughput depends on storage and training workload.
+
+```bash
+git worktree add --detach ../reader-before 4886b515a8f77a0d3b230af11c1e46950c0dfba1
+python -m bench.bench_reader_spool --before ../reader-before --after . --cache ./gsm8k-cache --output spool.json
+```
+
 ### Resuming after a new release
 
 Each time a publication changes `manifest.json`, the writer retains its outgoing bytes in `snapshots/<manifest-sha256>.json` before replacing the current manifest. This also preserves an existing v1 manifest the first time the updated writer replaces it. Unchanged releases reuse their files. Storage for historical versions consists of one manifest per distinct version and the unique shards those versions reference. Retention is indefinite, so include the snapshots and all referenced shards in any backup or cleanup policy.

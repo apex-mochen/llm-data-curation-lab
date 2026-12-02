@@ -1,0 +1,247 @@
+{
+  "python": "3.12.14",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "reader_source_sha256": {
+    "before": "9249e94af42c3a4a7e710743d4cff5ee0bf563c201ed1cd8b9847c93f3e5e9fb",
+    "after": "ac6e91934a925ea33b162b3067cb594f5f335a4706ab3d3e25b2e35979c63eef"
+  },
+  "ranks": 32,
+  "cases": {
+    "shared_large": {
+      "release": {
+        "shards": 1,
+        "rows": 7290,
+        "bytes": 4434039,
+        "sha256": "3ebcac045f9315f8b85266543b946ffede057a2b5c83980d33993220e19f86b0"
+      },
+      "rank_byte_ends": [
+        140439,
+        283135,
+        418961,
+        553169,
+        685276,
+        825069,
+        960749,
+        1101305,
+        1239362,
+        1378080,
+        1510211,
+        1640989,
+        1775736,
+        1914905,
+        2057570,
+        2203908,
+        2342989,
+        2486278,
+        2628507,
+        2769940,
+        2909565,
+        3048015,
+        3185352,
+        3325139,
+        3462009,
+        3603240,
+        3740461,
+        3881278,
+        4021843,
+        4160083,
+        4297751,
+        4434039
+      ],
+      "runs": [
+        {
+          "before": {
+            "seconds": 0.40719259999968926,
+            "spool_bytes_written": 141889248,
+            "spools_rolled_to_disk": 32,
+            "source_bytes_verified": 141889248
+          },
+          "after": {
+            "seconds": 0.32069159999991825,
+            "spool_bytes_written": 4434039,
+            "spools_rolled_to_disk": 0,
+            "source_bytes_verified": 141889248
+          }
+        },
+        {
+          "after": {
+            "seconds": 0.33625220000021727,
+            "spool_bytes_written": 4434039,
+            "spools_rolled_to_disk": 0,
+            "source_bytes_verified": 141889248
+          },
+          "before": {
+            "seconds": 0.43069500000001426,
+            "spool_bytes_written": 141889248,
+            "spools_rolled_to_disk": 32,
+            "source_bytes_verified": 141889248
+          }
+        },
+        {
+          "before": {
+            "seconds": 0.4178103999997802,
+            "spool_bytes_written": 141889248,
+            "spools_rolled_to_disk": 32,
+            "source_bytes_verified": 141889248
+          },
+          "after": {
+            "seconds": 0.3433457000000999,
+            "spool_bytes_written": 4434039,
+            "spools_rolled_to_disk": 0,
+            "source_bytes_verified": 141889248
+          }
+        },
+        {
+          "after": {
+            "seconds": 0.3388022999997702,
+            "spool_bytes_written": 4434039,
+            "spools_rolled_to_disk": 0,
+            "source_bytes_verified": 141889248
+          },
+          "before": {
+            "seconds": 0.43090399999982765,
+            "spool_bytes_written": 141889248,
+            "spools_rolled_to_disk": 32,
+            "source_bytes_verified": 141889248
+          }
+        }
+      ],
+      "restarts": {
+        "before": {
+          "seconds": 0.737337099999877,
+          "spool_bytes_written": 283778496,
+          "spools_rolled_to_disk": 64,
+          "source_bytes_verified": 283778496
+        },
+        "after": {
+          "seconds": 0.5719576999999845,
+          "spool_bytes_written": 6649969,
+          "spools_rolled_to_disk": 0,
+          "source_bytes_verified": 283778496
+        }
+      },
+      "median_seconds": {
+        "before": 0.42425269999989723,
+        "after": 0.33752724999999373
+      }
+    },
+    "original_small": {
+      "release": {
+        "shards": 29,
+        "rows": 7290,
+        "bytes": 4434039,
+        "sha256": "3ebcac045f9315f8b85266543b946ffede057a2b5c83980d33993220e19f86b0"
+      },
+      "rank_byte_ends": [
+        140439,
+        283135,
+        418961,
+        553169,
+        685276,
+        825069,
+        960749,
+        1101305,
+        1239362,
+        1378080,
+        1510211,
+        1640989,
+        1775736,
+        1914905,
+        2057570,
+        2203908,
+        2342989,
+        2486278,
+        2628507,
+        2769940,
+        2909565,
+        3048015,
+        3185352,
+        3325139,
+        3462009,
+        3603240,
+        3740461,
+        3881278,
+        4021843,
+        4160083,
+        4297751,
+        4434039
+      ],
+      "runs": [
+        {
+          "before": {
+            "seconds": 0.19940399999995861,
+            "spool_bytes_written": 9267065,
+            "spools_rolled_to_disk": 0,
+            "source_bytes_verified": 9267065
+          },
+          "after": {
+            "seconds": 0.19585060000008525,
+            "spool_bytes_written": 9267065,
+            "spools_rolled_to_disk": 0,
+            "source_bytes_verified": 9267065
+          }
+        },
+        {
+          "after": {
+            "seconds": 0.19647340000028635,
+            "spool_bytes_written": 9267065,
+            "spools_rolled_to_disk": 0,
+            "source_bytes_verified": 9267065
+          },
+          "before": {
+            "seconds": 0.19753769999988435,
+            "spool_bytes_written": 9267065,
+            "spools_rolled_to_disk": 0,
+            "source_bytes_verified": 9267065
+          }
+        },
+        {
+          "before": {
+            "seconds": 0.20825300000024072,
+            "spool_bytes_written": 9267065,
+            "spools_rolled_to_disk": 0,
+            "source_bytes_verified": 9267065
+          },
+          "after": {
+            "seconds": 0.20604299999968134,
+            "spool_bytes_written": 9267065,
+            "spools_rolled_to_disk": 0,
+            "source_bytes_verified": 9267065
+          }
+        },
+        {
+          "after": {
+            "seconds": 0.20335660000000644,
+            "spool_bytes_written": 9267065,
+            "spools_rolled_to_disk": 0,
+            "source_bytes_verified": 9267065
+          },
+          "before": {
+            "seconds": 0.2074704000001475,
+            "spool_bytes_written": 9267065,
+            "spools_rolled_to_disk": 0,
+            "source_bytes_verified": 9267065
+          }
+        }
+      ],
+      "restarts": {
+        "before": {
+          "seconds": 0.2935762000001887,
+          "spool_bytes_written": 14177507,
+          "spools_rolled_to_disk": 0,
+          "source_bytes_verified": 14177507
+        },
+        "after": {
+          "seconds": 0.28619709999975385,
+          "spool_bytes_written": 14177507,
+          "spools_rolled_to_disk": 0,
+          "source_bytes_verified": 14177507
+        }
+      },
+      "median_seconds": {
+        "before": 0.20343720000005305,
+        "after": 0.1999150000001464
+      }
+    }
+  }
+}

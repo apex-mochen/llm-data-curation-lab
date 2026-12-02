@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 import subprocess
 import sys
@@ -65,6 +66,47 @@ def test_row_slice_verifies_outside_its_range(tmp_path):
         with pytest.raises(ValueError, match="verification"):
             next(reader)
         assert reader.state_dict()["next_row"] == 0
+
+
+def test_range_copy_across_arbitrary_read_boundaries():
+    rows = [b"\n", "汉字\r\n".encode(), b"x" * 37 + b"\n", b"z\n"]
+    data = b"".join(rows)
+    for block_size in (1, 2, 7, 13, len(data)):
+        for start in range(len(rows)):
+            for stop in range(start + 1, len(rows) + 1):
+                out = io.BytesIO()
+                writer = release._RowSliceWriter(out, start, stop)
+                for i in range(0, len(data), block_size):
+                    writer.write(data[i : i + block_size])
+                assert out.getvalue() == b"".join(rows[start:stop]) and writer.terminated
+                writer.write(b"unterminated trailing fragment")
+                assert not writer.terminated
+
+
+def test_large_shared_shard_spools_only_unconsumed_rows(tmp_path, monkeypatch):
+    rows = publish(tmp_path, 80, shard_rows=80)
+    monkeypatch.setattr(release, "_SPOOL_LIMIT", 256)
+    sizes = []
+    real = release._read_shard
+
+    def record(*args, copy, **kwargs):
+        real(*args, copy=copy, **kwargs)
+        sizes.append(copy.output.tell())
+
+    monkeypatch.setattr(release, "_read_shard", record)
+    opts = dict(partition="rows", rank=3, world_size=8)
+    with ReleaseReader(tmp_path, **opts) as reader:
+        assert list(islice(reader, 3)) == rows[30:33]
+        checkpoint = reader.state_dict()
+    with ReleaseReader(tmp_path, **opts, checkpoint=checkpoint) as resumed:
+        assert list(resumed) == rows[33:40]
+    assert sizes == [len(b"".join(rows[30:40])), len(b"".join(rows[33:40]))]
+    shard = next(tmp_path.glob("*.jsonl"))
+    shard.write_bytes(shard.read_bytes().replace(b'"id": 79', b'"id": 78'))
+    with ReleaseReader(tmp_path, **opts, checkpoint=checkpoint) as resumed:
+        with pytest.raises(ValueError, match="verification"):
+            next(resumed)
+        assert resumed.state_dict() == checkpoint
 
 
 def test_snapshot_and_topology_are_pinned(tmp_path):

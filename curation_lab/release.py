@@ -10,6 +10,9 @@ from itertools import islice
 from pathlib import Path
 
 
+_SPOOL_LIMIT = 1024 * 1024
+
+
 def _measure(stream, corpus=None, copy=None):
     digest = hashlib.sha256()
     size = rows = 0
@@ -222,6 +225,36 @@ def verify_release(directory, *, snapshot_sha256=None):
     }
 
 
+class _RowSliceWriter:
+    """Copy just the requested LF-delimited rows while the verifier hashes the whole shard."""
+
+    def __init__(self, output, start, stop):
+        self.output = output
+        self.start, self.stop = start, stop
+        self.row = 0
+        self.terminated = False
+
+    @staticmethod
+    def _after_lines(block, number, offset=0):
+        for _ in range(number):
+            offset = block.index(b"\n", offset) + 1
+        return offset
+
+    def write(self, block):
+        self.terminated = block.endswith(b"\n")
+        first_row = self.row
+        if first_row >= self.stop:
+            return
+        self.row += block.count(b"\n")
+        if self.row < self.start:
+            return
+        left = self._after_lines(block, max(0, self.start - first_row))
+        right = len(block)
+        if self.stop <= self.row:
+            right = self._after_lines(block, self.stop - max(self.start, first_row), left)
+        self.output.write(memoryview(block)[left:right])
+
+
 class ReleaseReader:
     """Iterate verified JSONL bytes for one rank. Save state_dict() with the trainer checkpoint."""
 
@@ -289,13 +322,20 @@ class ReleaseReader:
         for index in range(start, len(self._shards)):
             shard = self._shards[index]
             # Read storage once. Finish verification before exposing the first row.
-            with tempfile.SpooledTemporaryFile(max_size=1024 * 1024) as verified:
-                _read_shard(self.root, shard, copy=verified)
-                verified.seek(-1, os.SEEK_END)
-                if verified.read(1) != b"\n":
+            stop = min(shard["rows"], skip + self.num_rows - self._position)
+            with tempfile.SpooledTemporaryFile(max_size=_SPOOL_LIMIT) as verified:
+                if shard["bytes"] > _SPOOL_LIMIT and (skip or stop < shard["rows"]):
+                    window = _RowSliceWriter(verified, skip, stop)
+                    _read_shard(self.root, shard, copy=window)
+                    terminated = window.terminated
+                    skip, stop = 0, stop - skip
+                else:
+                    _read_shard(self.root, shard, copy=verified)
+                    verified.seek(-1, os.SEEK_END)
+                    terminated = verified.read(1) == b"\n"
+                if not terminated:
                     raise ValueError(f"unterminated JSONL record in {shard['path']}")
                 verified.seek(0)
-                stop = min(shard["rows"], skip + self.num_rows - self._position)
                 for line in islice(verified, skip, stop):
                     self._position += 1
                     yield line
