@@ -8,7 +8,7 @@ from itertools import islice
 import pytest
 
 from curation_lab import release
-from curation_lab.release import ReleaseReader, ReleaseWriter
+from curation_lab.release import ReleaseReader, ReleaseWriter, trace_release_sample
 
 
 def publish(path, n, shard_rows=3, version=0):
@@ -244,3 +244,33 @@ def test_failed_rotation_preserves_current_and_retry_restores_history(tmp_path, 
     assert archive.read_bytes() == old
     assert release.verify_release(tmp_path, snapshot_sha256=pin)["rows"] == 8
     assert release.verify_release(tmp_path)["rows"] == 2
+
+
+def test_trace_published_sample_across_repair_and_removal(tmp_path):
+    from curation_lab.cli import main
+
+    pins = []
+    for version, rows in enumerate(
+        [[{"id": "case", "text": "old"}], [{"id": "other"}, {"id": "case", "text": "fixed"}], [{"id": "other"}]]
+    ):
+        with ReleaseWriter(tmp_path, 1, {"version": version}) as writer:
+            for row in rows:
+                writer.write(json.dumps(row) + "\n")
+        pins.append(hashlib.sha256((tmp_path / "manifest.json").read_bytes()).hexdigest())
+    report = trace_release_sample(tmp_path, "case", snapshots=pins)
+    old, fixed, removed = report["history"]
+    assert old["match"]["record"]["text"] == "old"
+    assert fixed["match"]["record"]["text"] == "fixed"
+    assert fixed["match"]["row"] == 1
+    assert fixed["match"]["row_sha256"] != old["match"]["row_sha256"]
+    assert removed["match"] is None
+    assert [snap["provenance"]["version"] for snap in report["history"]] == [0, 1, 2]
+    assert main(["trace", "--release", str(tmp_path), "--id", "case", "--snapshot-sha256", pins[1]]) == 0
+
+
+def test_trace_verifies_shards_past_the_matching_row(tmp_path):
+    rows = publish(tmp_path, 3, shard_rows=1)
+    corrupted = tmp_path / (hashlib.sha256(rows[-1]).hexdigest() + ".jsonl")
+    corrupted.write_bytes(b"corrupt\n")
+    with pytest.raises(ValueError, match="verification"):
+        trace_release_sample(tmp_path, 0)

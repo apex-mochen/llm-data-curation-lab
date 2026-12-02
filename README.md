@@ -601,3 +601,32 @@ Raw file: `bench/compare_results.jsonl`.
 2. Add checkpoint/resume and shard-level parallelism; measure the scaling curve.
 3. Add a token-count stage and a data-mixing sampler.
 4. Publish charts and a short design note in the README.
+
+## Trace a sample through release history
+
+The trace command accepts a string ID (or an integer via --integer-id) and
+defaults to the current release. Supply repeated --snapshot-sha256 flags to
+compare retained releases in the specified order.
+
+~~~bash
+python -m curation_lab.cli trace --release runs/release --id sample-001
+~~~
+
+Each result includes the release manifest digest and publication provenance.
+A matched row includes its zero-based position, hash of the exact published
+JSONL bytes, and record. A null match indicates an absent ID. The reader
+verifies every shard while streaming it. Duplicate matches stop the trace.
+Runtime scales with the size of the selected snapshots.
+
+The end-to-end demo takes the train-actions JSONL produced by STEM Data Lab's
+trajectory_audit.py. Run it from this repository with a new output directory.
+
+~~~bash
+python -m bench.demo_trajectory_lineage ../stem-data-lab/runs/gsm8k/train-actions.jsonl runs/trajectory-lineage
+~~~
+
+In the demo, original GSM8K training row 67 has a repeated verified calculator
+action. The two publications contain the same sample ID, text, source revision
+and original row. The review metadata moves from pending to reviewed, and the
+published row digest changes. The generated trace.json shows both releases
+side by side. The review status change is scripted.

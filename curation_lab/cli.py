@@ -12,7 +12,7 @@ from .filters import FilterConfig
 from .lsh_params import optimal_lsh_params
 from .mixing import MixSource, mix_jsonl, mix_jsonl_quality, mix_jsonl_temperature
 from .pipeline import PipelineConfig, run
-from .release import ReleaseReader, verify_release
+from .release import ReleaseReader, trace_release_sample, verify_release
 from .review import publish_review_queue, reconcile_review_decisions
 
 
@@ -91,6 +91,14 @@ def build_parser() -> argparse.ArgumentParser:
     read_parser.add_argument("--resume", type=Path, help="read a saved reader checkpoint")
     read_parser.add_argument("--save-state", type=Path, help="save the next position after flushing stdout")
     read_parser.add_argument("--limit", type=int, help="maximum rows to emit in this invocation")
+
+    trace = sub.add_parser("trace", help="find a sample in current or retained training snapshots")
+    trace.add_argument("--release", required=True)
+    sample = trace.add_mutually_exclusive_group(required=True)
+    sample.add_argument("--id", help="string sample ID")
+    sample.add_argument("--integer-id", type=int, help="numeric sample ID")
+    trace.add_argument("--id-key", default="id")
+    trace.add_argument("--snapshot-sha256", action="append", help="repeat to trace multiple exact snapshots")
 
     review = sub.add_parser("publish-review", help="deliver an explained Data-Juicer queue for human review")
     review.add_argument("--queue", type=Path, required=True)
@@ -225,6 +233,12 @@ def main(argv=None) -> int:
         except (ValueError, OSError) as exc:
             parser.exit(2, f"release read failed: {exc}\n")
         return 0
+    elif args.command == "trace":
+        sample_id = args.id if args.integer_id is None else args.integer_id
+        try:
+            stats = trace_release_sample(args.release, sample_id, id_key=args.id_key, snapshots=args.snapshot_sha256)
+        except (OSError, ValueError) as exc:
+            parser.exit(2, f"release trace failed: {exc}\n")
     elif args.command == "verify":
         try:
             stats = verify_release(args.release, snapshot_sha256=args.snapshot_sha256)

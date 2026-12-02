@@ -278,6 +278,7 @@ class ReleaseReader:
         manifest, self.manifest_sha256 = _load_manifest(self.root, snapshot_sha256)
         if manifest_sha256 is not None and self.manifest_sha256 != manifest_sha256:
             raise ValueError("release manifest differs from the requested snapshot")
+        self.provenance = manifest.get("provenance", {})
         self.rank, self.world_size = rank, world_size
         self.partition = partition
         self._shard_rows = manifest["shard_rows"]
@@ -356,3 +357,24 @@ class ReleaseReader:
 
     def __exit__(self, *exc):
         self.close()
+
+
+def trace_release_sample(directory, sample_id, *, id_key="id", snapshots=()):
+    """Find the exact published row for a stable sample ID in each verified snapshot."""
+    if type(sample_id) not in (str, int) or sample_id == "":
+        raise ValueError("sample ID must be a nonempty string or an integer")
+
+    history = []
+    for snapshot in snapshots or (None,):
+        with ReleaseReader(directory, snapshot_sha256=snapshot) as reader:
+            match = None
+            for ordinal, line in enumerate(reader):
+                row = json.loads(line)
+                row_id = row.get(id_key)
+                if type(row_id) is not type(sample_id) or row_id != sample_id:
+                    continue
+                if match is not None:
+                    raise ValueError(f"duplicate sample ID in snapshot {reader.manifest_sha256}")
+                match = {"row": ordinal, "row_sha256": hashlib.sha256(line).hexdigest(), "record": row}
+            history.append({"manifest_sha256": reader.manifest_sha256, "provenance": reader.provenance, "match": match})
+    return {"id_key": id_key, "sample_id": sample_id, "history": history}
