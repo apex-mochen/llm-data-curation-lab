@@ -66,3 +66,20 @@ Use the same `group-routing-work` directory prepared above and the project's `re
 ```sh
 python bench/bench_review_source_pin.py group-routing-work --report source-pin-replay.json
 ```
+
+### Reconcile reviewer verdicts
+
+Give each reviewer the exact assignment line and the pinned snapshot digest. Record the hex SHA-256 of the full JSONL line, including its newline. A decision carries the snapshot, ordinal, assignment digest and one of `same_problem`, `same_template`, `different` or `unsure`. Keep reviewer identities and notes in the review system.
+
+```sh
+curation-lab reconcile-review --release review-release --snapshot-sha256 "$SNAPSHOT" \
+  --decisions submitted-verdicts.jsonl > reconciled.json
+```
+
+The command verifies the whole pinned queue before producing the report. Repeated deliveries of the same verdict collapse to one. A conflicting verdict, foreign snapshot or changed assignment aborts the command. The report lists every ordinal in queue order. A missing verdict remains pending and an explicit `unsure` stays visible. Any training exclusion policy can consume this report after the review team resolves disagreements.
+
+The replay consumed six existing 319-assignment releases. Each run reconstructed 160 simulated verdicts from 200 out-of-order deliveries, with 159 still pending. Across the runs, all 18 injected invalid submissions were rejected. Local reconciliation, including reading and verifying the release, took 4.8–5.7 ms per run. These simulated verdicts test delivery and reconciliation. [Per-release receipts](../bench/review_reconcile_results.json)
+
+```sh
+python bench/bench_reconcile_review.py delivery-work --report review-reconcile.json
+```

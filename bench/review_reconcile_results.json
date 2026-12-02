@@ -1,0 +1,110 @@
+[
+  {
+    "release": "interleaved/baseline",
+    "snapshot_sha256": "f42a69ae8edd2af5f1bd84449e35b3dd752c4978ccad2d12eb4188b1bcb30501",
+    "delivered": 200,
+    "counts": {
+      "same_problem": 40,
+      "same_template": 40,
+      "different": 40,
+      "unsure": 40,
+      "pending": 159
+    },
+    "reconcile_ms": 5.170800000996678,
+    "rejected": {
+      "wrong_snapshot": "decision is for a different review snapshot",
+      "wrong_assignment": "decision cites a different assignment at ordinal 0",
+      "conflict": "conflicting verdicts at ordinal 0"
+    }
+  },
+  {
+    "release": "interleaved/candidate",
+    "snapshot_sha256": "f42a69ae8edd2af5f1bd84449e35b3dd752c4978ccad2d12eb4188b1bcb30501",
+    "delivered": 200,
+    "counts": {
+      "same_problem": 40,
+      "same_template": 40,
+      "different": 40,
+      "unsure": 40,
+      "pending": 159
+    },
+    "reconcile_ms": 4.929400000037276,
+    "rejected": {
+      "wrong_snapshot": "decision is for a different review snapshot",
+      "wrong_assignment": "decision cites a different assignment at ordinal 0",
+      "conflict": "conflicting verdicts at ordinal 0"
+    }
+  },
+  {
+    "release": "partitioned/baseline",
+    "snapshot_sha256": "2d5df7600033ac0f3b37d1b6cb82f0052fc3d5650fb5f43c4fdc8f8c362ab939",
+    "delivered": 200,
+    "counts": {
+      "same_problem": 40,
+      "same_template": 40,
+      "different": 40,
+      "unsure": 40,
+      "pending": 159
+    },
+    "reconcile_ms": 5.049700001109159,
+    "rejected": {
+      "wrong_snapshot": "decision is for a different review snapshot",
+      "wrong_assignment": "decision cites a different assignment at ordinal 0",
+      "conflict": "conflicting verdicts at ordinal 0"
+    }
+  },
+  {
+    "release": "partitioned/candidate",
+    "snapshot_sha256": "2d5df7600033ac0f3b37d1b6cb82f0052fc3d5650fb5f43c4fdc8f8c362ab939",
+    "delivered": 200,
+    "counts": {
+      "same_problem": 40,
+      "same_template": 40,
+      "different": 40,
+      "unsure": 40,
+      "pending": 159
+    },
+    "reconcile_ms": 4.85590000062075,
+    "rejected": {
+      "wrong_snapshot": "decision is for a different review snapshot",
+      "wrong_assignment": "decision cites a different assignment at ordinal 0",
+      "conflict": "conflicting verdicts at ordinal 0"
+    }
+  },
+  {
+    "release": "source/baseline",
+    "snapshot_sha256": "accfbd71dcf860e6a27784bf226a51043bf8eb6f7638d9a578d2e77fa1325dd6",
+    "delivered": 200,
+    "counts": {
+      "same_problem": 40,
+      "same_template": 40,
+      "different": 40,
+      "unsure": 40,
+      "pending": 159
+    },
+    "reconcile_ms": 4.825799998798175,
+    "rejected": {
+      "wrong_snapshot": "decision is for a different review snapshot",
+      "wrong_assignment": "decision cites a different assignment at ordinal 0",
+      "conflict": "conflicting verdicts at ordinal 0"
+    }
+  },
+  {
+    "release": "source/candidate",
+    "snapshot_sha256": "accfbd71dcf860e6a27784bf226a51043bf8eb6f7638d9a578d2e77fa1325dd6",
+    "delivered": 200,
+    "counts": {
+      "same_problem": 40,
+      "same_template": 40,
+      "different": 40,
+      "unsure": 40,
+      "pending": 159
+    },
+    "reconcile_ms": 5.614700001387973,
+    "rejected": {
+      "wrong_snapshot": "decision is for a different review snapshot",
+      "wrong_assignment": "decision cites a different assignment at ordinal 0",
+      "conflict": "conflicting verdicts at ordinal 0"
+    }
+  }
+]

@@ -5,10 +5,11 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from .release import ReleaseWriter, _load_manifest
+from .release import ReleaseReader, ReleaseWriter, _load_manifest
 
 PURPOSE = "data-juicer-human-review-v1"
 REASONS = "selection_reasons"
+VERDICTS = ("same_problem", "same_template", "different", "unsure")
 
 
 def _file_digest(stream):
@@ -160,3 +161,39 @@ def restore_review_order(release, deliveries, *, snapshot_sha256):
     if ordered.hexdigest() != manifest["sha256"]:
         raise ValueError("review delivery differs from the pinned snapshot")
     return slots
+
+
+def reconcile_review_decisions(release, decisions, *, snapshot_sha256):
+    """Join retryable human verdicts to a verified, immutable assignment snapshot."""
+    with ReleaseReader(release, snapshot_sha256=snapshot_sha256) as reader:
+        assignments = restore_review_order(release, reader, snapshot_sha256=snapshot_sha256)
+    digests = [hashlib.sha256(assignment).hexdigest() for assignment in assignments]
+    verdicts = {}
+    for decision in decisions:
+        if not isinstance(decision, dict) or decision.get("snapshot_sha256") != snapshot_sha256:
+            raise ValueError("decision is for a different review snapshot")
+        ordinal = decision.get("ordinal")
+        if type(ordinal) is not int or not 0 <= ordinal < len(assignments):
+            raise ValueError("invalid decision ordinal")
+        if decision.get("assignment_sha256") != digests[ordinal]:
+            raise ValueError(f"decision cites a different assignment at ordinal {ordinal}")
+        verdict = decision.get("verdict")
+        if verdict not in VERDICTS:
+            raise ValueError(f"invalid verdict at ordinal {ordinal}")
+        if ordinal in verdicts and verdicts[ordinal] != verdict:
+            raise ValueError(f"conflicting verdicts at ordinal {ordinal}")
+        verdicts[ordinal] = verdict
+
+    counts = dict.fromkeys((*VERDICTS, "pending"), 0)
+    ordered = []
+    for ordinal, digest in enumerate(digests):
+        verdict = verdicts.get(ordinal)
+        counts[verdict or "pending"] += 1
+        ordered.append(
+            {
+                "ordinal": ordinal,
+                "assignment_sha256": digest,
+                "verdict": verdict,
+            }
+        )
+    return {"snapshot_sha256": snapshot_sha256, "counts": counts, "decisions": ordered}

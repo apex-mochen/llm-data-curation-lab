@@ -5,7 +5,11 @@ import pytest
 
 from curation_lab.cli import main
 from curation_lab.release import ReleaseReader
-from curation_lab.review import publish_review_queue, restore_review_order
+from curation_lab.review import (
+    publish_review_queue,
+    reconcile_review_decisions,
+    restore_review_order,
+)
 
 pa = pytest.importorskip("pyarrow")
 pq = pytest.importorskip("pyarrow.parquet")
@@ -36,6 +40,54 @@ def fixture(tmp_path):
     queue = tmp_path / "queue.parquet"
     pq.write_table(pa.Table.from_pylist(rows), queue)
     return queue, manifest, rows
+
+
+def test_reconcile_review_pins_assignments_and_keeps_pending(tmp_path, capsys):
+    queue, manifest, rows = fixture(tmp_path)
+    release = tmp_path / "release"
+    snapshot = publish_review_queue(queue, manifest, release)["snapshot_sha256"]
+    with ReleaseReader(release, snapshot_sha256=snapshot) as reader:
+        assignments = list(reader)
+    decision = {
+        "snapshot_sha256": snapshot,
+        "ordinal": 1,
+        "assignment_sha256": hashlib.sha256(assignments[1]).hexdigest(),
+        "verdict": "unsure",
+    }
+    pq.write_table(pa.Table.from_pylist(list(reversed(rows))), queue)
+    newer = publish_review_queue(queue, manifest, release)["snapshot_sha256"]
+    decisions = tmp_path / "decisions.jsonl"
+    decisions.write_text((json.dumps(decision) + "\n") * 2, encoding="utf-8")
+    assert (
+        main(
+            [
+                "reconcile-review",
+                "--release",
+                str(release),
+                "--snapshot-sha256",
+                snapshot,
+                "--decisions",
+                str(decisions),
+            ]
+        )
+        == 0
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert report["counts"] == {
+        "same_problem": 0,
+        "same_template": 0,
+        "different": 0,
+        "unsure": 1,
+        "pending": 1,
+    }
+    assert [item["verdict"] for item in report["decisions"]] == [None, "unsure"]
+    for bad, message in (
+        (dict(decision, snapshot_sha256=newer), "different review snapshot"),
+        (dict(decision, assignment_sha256="0" * 64), "different assignment"),
+        (dict(decision, verdict="different"), "conflicting verdicts"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            reconcile_review_decisions(release, [decision, bad], snapshot_sha256=snapshot)
 
 
 def test_two_occurrences_retry_and_snapshot(tmp_path, capsys):

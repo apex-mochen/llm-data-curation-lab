@@ -13,7 +13,7 @@ from .lsh_params import optimal_lsh_params
 from .mixing import MixSource, mix_jsonl, mix_jsonl_quality, mix_jsonl_temperature
 from .pipeline import PipelineConfig, run
 from .release import ReleaseReader, verify_release
-from .review import publish_review_queue
+from .review import publish_review_queue, reconcile_review_decisions
 
 
 def _parse_source(spec: str) -> MixSource:
@@ -100,6 +100,11 @@ def build_parser() -> argparse.ArgumentParser:
     review.add_argument("--expected-queue-sha256", help="pin the queue to an independent upstream receipt")
     review.add_argument("--expected-scored-manifest-sha256", help="pin the exact bytes of the scored-shard manifest")
     review.add_argument("--shard-rows", type=int, default=128)
+
+    reconcile = sub.add_parser("reconcile-review", help="join human verdicts to a pinned review snapshot")
+    reconcile.add_argument("--release", type=Path, required=True)
+    reconcile.add_argument("--snapshot-sha256", required=True)
+    reconcile.add_argument("--decisions", type=Path, required=True, help="JSONL review decisions")
 
     mix_parser = sub.add_parser("mix", help="weighted mix of JSONL sources")
     mix_parser.add_argument(
@@ -204,6 +209,16 @@ def main(argv=None) -> int:
             parser.exit(2, "review publication requires PyArrow; install curation-lab[review]\n")
         except (OSError, ValueError, KeyError, TypeError) as exc:
             parser.exit(2, f"review publication failed: {exc}\n")
+    elif args.command == "reconcile-review":
+        try:
+            with args.decisions.open("rb") as stream:
+                stats = reconcile_review_decisions(
+                    args.release,
+                    (json.loads(line) for line in stream if line.strip()),
+                    snapshot_sha256=args.snapshot_sha256,
+                )
+        except (OSError, ValueError, KeyError) as exc:
+            parser.exit(2, f"review reconciliation failed: {exc}\n")
     elif args.command == "read":
         try:
             _read_partition(args)
