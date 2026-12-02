@@ -135,6 +135,7 @@ class ReleaseWriter:
                 with _publication_lock(self.root):
                     _retain_previous_manifest(self.root, data)
                     os.replace(pending.name, self.root / "manifest.json")
+                    self.manifest_sha256 = hashlib.sha256(data).hexdigest()
         finally:
             if self.stream is not None:
                 self.stream.close()

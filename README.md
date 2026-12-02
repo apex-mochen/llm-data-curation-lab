@@ -23,6 +23,8 @@ The [training release reader](docs/SHARDED-RELEASE.md#feeding-a-training-job-acr
 
 The reader can also [resume a previous corpus version](docs/SHARDED-RELEASE.md#resuming-after-a-new-release). Four rank checkpoints survived two intervening publications and reproduced the original epoch byte for byte.
 
+Explained Data-Juicer queues can be published as [versioned human-review assignments](docs/REVIEW-DELIVERY.md). A real two-worker Ray Data replay restored six queues to all 319 original positions after duplicate delivery and a task retry, preserving the source location behind every selection reason.
+
 For training jobs with more ranks than shards, the reader can [balance examples across ranks](docs/SHARDED-RELEASE.md#balancing-examples-across-training-ranks). Reading the same 29-shard release at 32 ranks gave each rank 227–228 examples and preserved the full epoch across checkpoint recovery. Verifying shared boundary shards raised total source reads from 4.43 MB to 9.27 MB.
 
 On a single shared 4.43 MB shard, [buffering each rank's assigned rows](docs/SHARDED-RELEASE.md#reading-part-of-a-large-shared-shard) reduced temporary buffer writes from 141.89 MB to 4.43 MB. In each run, one process read 32 local rank partitions sequentially and wrote the full epoch. Including startup and output, median throughput rose from 17,183 to 21,598 rows/s. With 29 small shards it measured 35,834 and 36,466 rows/s.

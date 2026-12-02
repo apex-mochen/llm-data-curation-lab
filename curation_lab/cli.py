@@ -13,6 +13,7 @@ from .lsh_params import optimal_lsh_params
 from .mixing import MixSource, mix_jsonl, mix_jsonl_quality, mix_jsonl_temperature
 from .pipeline import PipelineConfig, run
 from .release import ReleaseReader, verify_release
+from .review import publish_review_queue
 
 
 def _parse_source(spec: str) -> MixSource:
@@ -90,6 +91,14 @@ def build_parser() -> argparse.ArgumentParser:
     read_parser.add_argument("--resume", type=Path, help="read a saved reader checkpoint")
     read_parser.add_argument("--save-state", type=Path, help="save the next position after flushing stdout")
     read_parser.add_argument("--limit", type=int, help="maximum rows to emit in this invocation")
+
+    review = sub.add_parser("publish-review", help="deliver an explained Data-Juicer queue for human review")
+    review.add_argument("--queue", type=Path, required=True)
+    review.add_argument("--scored-manifest", type=Path, required=True)
+    review.add_argument("--output", type=Path, required=True)
+    review.add_argument("--id-key", default="id")
+    review.add_argument("--expected-queue-sha256", help="pin the queue to an independent upstream receipt")
+    review.add_argument("--shard-rows", type=int, default=128)
 
     mix_parser = sub.add_parser("mix", help="weighted mix of JSONL sources")
     mix_parser.add_argument(
@@ -177,6 +186,22 @@ def main(argv=None) -> int:
         stats = run(
             args.input, args.output, eval_path=args.eval, config=config, limit=args.limit, shard_rows=args.shard_rows
         )
+    elif args.command == "publish-review":
+        try:
+            stats = publish_review_queue(
+                args.queue,
+                args.scored_manifest,
+                args.output,
+                id_key=args.id_key,
+                shard_rows=args.shard_rows,
+                expected_queue_sha256=args.expected_queue_sha256,
+            )
+        except ModuleNotFoundError as exc:
+            if exc.name != "pyarrow":
+                raise
+            parser.exit(2, "review publication requires PyArrow; install curation-lab[review]\n")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            parser.exit(2, f"review publication failed: {exc}\n")
     elif args.command == "read":
         try:
             _read_partition(args)

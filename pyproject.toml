@@ -11,7 +11,8 @@ dependencies = ["numpy>=1.26"]
 
 [project.optional-dependencies]
 bench = ["psutil"]
-dev = ["pytest", "black", "isort", "flake8"]
+review = ["pyarrow>=15"]
+dev = ["pytest", "black", "isort", "flake8", "pyarrow>=15"]
 
 [project.scripts]
 curation-lab = "curation_lab.cli:main"
