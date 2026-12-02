@@ -23,6 +23,8 @@ The [training release reader](docs/SHARDED-RELEASE.md#feeding-a-training-job-acr
 
 The reader can also [resume a previous corpus version](docs/SHARDED-RELEASE.md#resuming-after-a-new-release). Four rank checkpoints survived two intervening publications and reproduced the original epoch byte for byte.
 
+For training jobs with more ranks than shards, the reader can [balance examples across ranks](docs/SHARDED-RELEASE.md#balancing-examples-across-training-ranks). Reading the same 29-shard release at 32 ranks gave each rank 227–228 examples and preserved the full epoch across checkpoint recovery. Verifying shared boundary shards raised total source reads from 4.43 MB to 9.27 MB.
+
 ## Why this project exists
 
 Most "data engineering" portfolio projects stop at `pandas.read_csv` + a few

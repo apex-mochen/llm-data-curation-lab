@@ -18,15 +18,18 @@ def publish(path, n, shard_rows=3, version=0):
     return rows
 
 
-@pytest.mark.parametrize("n,world", [(11, 3), (10, 1), (4, 7), (0, 3), (1, 1)])
-def test_rank_partition_and_every_checkpoint(tmp_path, n, world):
+@pytest.mark.parametrize("partition", ["shards", "rows"])
+@pytest.mark.parametrize("n,world", [(11, 3), (10, 1), (4, 7), (0, 3), (1, 1), (17, 5)])
+def test_rank_partition_and_every_checkpoint(tmp_path, n, world, partition):
     rows = publish(tmp_path, n)
     joined = []
     for rank in range(world):
-        kwargs = {"rank": rank, "world_size": world}
+        kwargs = {"rank": rank, "world_size": world, "partition": partition}
         with ReleaseReader(tmp_path, **kwargs) as reader:
             part = list(reader)
             assert len(part) == reader.num_rows
+            if partition == "rows":
+                assert len(part) == n // world + (rank < n % world)
         joined.extend(part)
         for split in range(len(part) + 1):
             with ReleaseReader(tmp_path, **kwargs) as reader:
@@ -35,6 +38,33 @@ def test_rank_partition_and_every_checkpoint(tmp_path, n, world):
             with ReleaseReader(tmp_path, **kwargs, checkpoint=state) as restarted:
                 assert list(restarted) == part[split:]
     assert joined == rows
+
+
+def test_row_cursor_pins_policy_and_accepts_legacy_shard_cursor(tmp_path):
+    rows = publish(tmp_path, 10)
+    opts = {"rank": 1, "world_size": 2}
+    for partition, other in [("rows", "shards"), ("shards", "rows")]:
+        with ReleaseReader(tmp_path, **opts, partition=partition) as reader:
+            next(reader)
+            state = reader.state_dict()
+        with pytest.raises(ValueError, match="checkpoint"):
+            ReleaseReader(tmp_path, **opts, partition=other, checkpoint=state)
+    pin = hashlib.sha256((tmp_path / "manifest.json").read_bytes()).hexdigest()
+    legacy = dict(version=1, manifest_sha256=pin, next_row=1, **opts)
+    assert list(ReleaseReader(tmp_path, **opts, checkpoint=legacy)) == rows[7:]
+    with pytest.raises(ValueError, match="partition"):
+        ReleaseReader(tmp_path, partition="unknown")
+
+
+def test_row_slice_verifies_outside_its_range(tmp_path):
+    rows = publish(tmp_path, 9, shard_rows=9)
+    file = tmp_path / (hashlib.sha256(b"".join(rows)).hexdigest() + ".jsonl")
+    # Rank 1 owns the middle third. A damaged last row still invalidates its first read.
+    file.write_bytes(b"".join(rows[:-1]) + rows[-1].replace(b"8", b"9"))
+    with ReleaseReader(tmp_path, rank=1, world_size=3, partition="rows") as reader:
+        with pytest.raises(ValueError, match="verification"):
+            next(reader)
+        assert reader.state_dict()["next_row"] == 0
 
 
 def test_snapshot_and_topology_are_pinned(tmp_path):

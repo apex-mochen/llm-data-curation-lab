@@ -13,7 +13,7 @@ The writer installs immutable, content-addressed shards, then atomically replace
 
 ## Feeding a training job across ranks
 
-A launcher can compute the SHA-256 of the committed `manifest.json` once and distribute that value to each rank. Each reader checks the manifest against this pin and assigns consecutive **whole shards** to its rank. The first ranks take one extra shard when the division has a remainder. Concatenating the partitions in rank order reconstructs the published byte stream; extra ranks receive zero rows. A full epoch has disjoint coverage. The last shard may be short, so trainers using synchronized updates must still handle uneven batch counts.
+A launcher can compute the SHA-256 of the committed `manifest.json` once and distribute that value to each rank. By default, each reader checks this pin and assigns consecutive whole shards to its rank. The first ranks take one extra shard when the division has a remainder. Concatenating the partitions in rank order reconstructs the published byte stream. The final shard can be short and ranks beyond the shard count receive zero rows.
 
 ```python
 import json
@@ -40,6 +40,27 @@ python -m curation_lab.cli read --release release --manifest-sha256 "$pin" --ran
   --limit 1025 --save-state rank-0.json > first.jsonl
 python -m curation_lab.cli read --release release --manifest-sha256 "$pin" --rank 0 --world-size 4 \
   --resume rank-0.json > remaining.jsonl
+```
+
+### Balancing examples across training ranks
+
+Pass `--partition rows` to the CLI or `partition="rows"` to `ReleaseReader` when synchronized workers need similar example counts. For N examples and W ranks, every rank consumes N // W consecutive rows and the first N % W ranks take one more. This preserves publication order, avoids padding and covers each example once. Fewer examples than ranks will still leave idle ranks. Variable token lengths and partial final batches can require additional handling in the trainer.
+
+Use the same partition policy when you resume. Row cursors encode the policy and reopening a cursor under the other policy raises an error. Existing whole-shard checkpoints retain their original format. Each rank verifies the full contents of every shard it touches, including a shared boundary shard.
+
+The experiment below ran the public `read` CLI entry point for every rank against a 7,290-example, 29-shard GSM8K release. The benchmark counts verified source bytes across ranks while reading a complete epoch. It then independently saves and reopens each rank's cursor halfway through its range. All four configurations reproduced the original SHA-256 in both passes. Rows per rank are measured. Common batches are computed from the smallest rank at eight examples per rank per step, with no padding or repeats.
+
+| Ranks | Partition | Rows per rank (min–max) | Idle ranks | Common full batches per rank | Shard reads | Verified bytes |
+|---:|---|---:|---:|---:|---:|---:|
+| 4 | Whole shards | 1,658–2,048 | 0 | 207 | 29 | 4,434,039 |
+| 4 | Rows | 1,822–1,823 | 0 | 227 | 32 | 4,903,013 |
+| 32 | Whole shards | 0–256 | 3 | 0 | 29 | 4,434,039 |
+| 32 | Rows | 227–228 | 0 | 28 | 60 | 9,267,065 |
+
+At 32 ranks, row partitioning gave every rank 28 complete batches and verified 2.09 times as many bytes. This counts application-level reads, which may hit the filesystem cache. The replay measures input distribution and integrity on local storage. GPU training time and token balance require separate measurement. [Per-rank counts and output digests](../bench/reader_balance_results.json)
+
+```bash
+python -m bench.bench_reader_balance --cache ./gsm8k-cache --output balance.json
 ```
 
 ### Resuming after a new release

@@ -78,6 +78,12 @@ def build_parser() -> argparse.ArgumentParser:
     read_parser.add_argument("--release", required=True)
     read_parser.add_argument("--rank", type=int, default=0)
     read_parser.add_argument("--world-size", type=int, default=1)
+    read_parser.add_argument(
+        "--partition",
+        choices=("shards", "rows"),
+        default="shards",
+        help="assign consecutive whole shards or balance row counts across ranks",
+    )
     version = read_parser.add_mutually_exclusive_group()
     version.add_argument("--manifest-sha256", help="require the current manifest to have this digest")
     version.add_argument("--snapshot-sha256", help="open this exact current or retained release")
@@ -128,6 +134,7 @@ def _read_partition(args):
         args.release,
         rank=args.rank,
         world_size=args.world_size,
+        partition=args.partition,
         checkpoint=checkpoint,
         manifest_sha256=args.manifest_sha256,
         snapshot_sha256=args.snapshot_sha256,

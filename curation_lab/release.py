@@ -6,6 +6,7 @@ import os
 import re
 import tempfile
 from contextlib import contextmanager
+from itertools import islice
 from pathlib import Path
 
 
@@ -224,19 +225,39 @@ def verify_release(directory, *, snapshot_sha256=None):
 class ReleaseReader:
     """Iterate verified JSONL bytes for one rank. Save state_dict() with the trainer checkpoint."""
 
-    def __init__(self, directory, *, rank=0, world_size=1, checkpoint=None, manifest_sha256=None, snapshot_sha256=None):
+    def __init__(
+        self,
+        directory,
+        *,
+        rank=0,
+        world_size=1,
+        partition="shards",
+        checkpoint=None,
+        manifest_sha256=None,
+        snapshot_sha256=None,
+    ):
         if type(world_size) is not int or type(rank) is not int or not 0 <= rank < world_size:
             raise ValueError("rank must be in [0, world_size)")
+        if partition not in ("shards", "rows"):
+            raise ValueError("partition must be 'shards' or 'rows'")
         self.root = Path(directory)
         manifest, self.manifest_sha256 = _load_manifest(self.root, snapshot_sha256)
         if manifest_sha256 is not None and self.manifest_sha256 != manifest_sha256:
             raise ValueError("release manifest differs from the requested snapshot")
         self.rank, self.world_size = rank, world_size
-        per_rank, extra = divmod(len(manifest["shards"]), world_size)
-        first = rank * per_rank + min(rank, extra)
-        self._shards = manifest["shards"][first : first + per_rank + (rank < extra)]
+        self.partition = partition
         self._shard_rows = manifest["shard_rows"]
-        self.num_rows = sum(s["rows"] for s in self._shards)
+        units = manifest["rows"] if partition == "rows" else len(manifest["shards"])
+        per_rank, extra = divmod(units, world_size)
+        first = rank * per_rank + min(rank, extra)
+        stop = first + per_rank + (rank < extra)
+        if partition == "shards":
+            first = min(first * self._shard_rows, manifest["rows"])
+            stop = min(stop * self._shard_rows, manifest["rows"])
+        first_shard, self._first_offset = divmod(first, self._shard_rows)
+        past_last_shard = (stop + self._shard_rows - 1) // self._shard_rows
+        self._shards = manifest["shards"][first_shard:past_last_shard]
+        self.num_rows = stop - first
         self._position = 0
         if checkpoint is not None:
             if not isinstance(checkpoint, dict) or any(
@@ -250,19 +271,23 @@ class ReleaseReader:
         self._iterator = self._lines()
 
     def state_dict(self):
-        return {
+        state = {
             "version": 1,
             "manifest_sha256": self.manifest_sha256,
             "rank": self.rank,
             "world_size": self.world_size,
             "next_row": self._position,
         }
+        if self.partition == "rows":
+            state.update(version=2, partition="rows")
+        return state
 
     def _lines(self):
         if self._position == self.num_rows:
             return
-        start, skip = divmod(self._position, self._shard_rows)
-        for shard in self._shards[start:]:
+        start, skip = divmod(self._first_offset + self._position, self._shard_rows)
+        for index in range(start, len(self._shards)):
+            shard = self._shards[index]
             # Read storage once. Finish verification before exposing the first row.
             with tempfile.SpooledTemporaryFile(max_size=1024 * 1024) as verified:
                 _read_shard(self.root, shard, copy=verified)
@@ -270,12 +295,11 @@ class ReleaseReader:
                 if verified.read(1) != b"\n":
                     raise ValueError(f"unterminated JSONL record in {shard['path']}")
                 verified.seek(0)
-                for _ in range(skip):
-                    verified.readline()
-                skip = 0
-                for line in verified:
+                stop = min(shard["rows"], skip + self.num_rows - self._position)
+                for line in islice(verified, skip, stop):
                     self._position += 1
                     yield line
+                skip = 0
 
     def __iter__(self):
         return self
