@@ -1,0 +1,27 @@
+{
+  "stem_commit": "bfdd022c57bf25fe080e7c4d4f2da75781863a52",
+  "trials_sha256": "54185b69007c9c023b5d06915c4180daec064c1f99ea52987d137271747eebfd",
+  "baseline_sha256": "bb113a92504eb9b3c5fbd0924e8768254331075c4c2e12c47772f0f8eb86249d",
+  "queue_sha256": "a06b20ee0bdd56932625c4b2bb359809c2db1c169eaf2f269907ac92c9e7eccf",
+  "blank_packet_sha256": "4cb08f73f387843ce6510b4f28c397b3963829d7d732fae837ebf8226545dce3",
+  "byte_identical_exports": 2,
+  "assignments": 34,
+  "independent_verdicts": 0,
+  "simulated_return": {
+    "verified_rows": 34,
+    "snapshot_sha256": "97decd35b3bbe5c8f871cc75ce6806d8a991207f7bfcb06ff25a401abb23f0e9",
+    "review_counts": {
+      "helpful": 1,
+      "unhelpful": 1,
+      "uncertain": 0,
+      "pending": 32
+    },
+    "changed_ordinals": [
+      0,
+      17
+    ],
+    "unchanged_rows": 32,
+    "identical_reapplies": 2,
+    "edited_question_rejected_with_current_manifest_unchanged": true
+  }
+}

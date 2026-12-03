@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from curation_lab.feedback_packet import apply_packet, export_packet
 from curation_lab.feedback_review import stage_calculator_feedback
 from curation_lab.release import ReleaseReader
 from curation_lab.trajectory_review import apply_trajectory_reviews, verify_trajectory_repair
@@ -111,3 +112,47 @@ def test_feedback_stage_rejects_unpinned_inputs_and_changed_prefix(tmp_path):
     with pytest.raises(ValueError, match="disagree"):
         stage_calculator_feedback(src, output, trials_sha256=altered_pin, reviewer="fixture-reviewer")
     assert not output.exists()
+
+
+def test_portable_packet_binds_material_and_verdicts_to_frozen_assignment(tmp_path):
+    source, digest = _write_trial(tmp_path, _trial())
+    output = tmp_path / "portable"
+    stage = stage_calculator_feedback(source, output, trials_sha256=digest, reviewer="fixture-reviewer")
+    queue = stage["queue_sha256"]
+    packet = export_packet(output / "review", snapshot_sha256=queue)
+    assert set(packet["items"][0]) == {
+        "ordinal",
+        "review_id",
+        "assignment_sha256",
+        "question",
+        "previous_actions",
+        "action",
+        "result",
+        "verdict",
+    }
+    with pytest.raises(ValueError, match="no completed verdicts"):
+        apply_packet(output, packet, snapshot_sha256=queue)
+    packet["items"][0]["verdict"] = "helpful"
+    report = apply_packet(output, packet, snapshot_sha256=queue)
+    assert apply_packet(output, packet, snapshot_sha256=queue) == report
+    assert report["review_counts"] == {"helpful": 1, "unhelpful": 0, "uncertain": 0, "pending": 0}
+    edited_action = copy.deepcopy(packet)
+    edited_action["items"][0]["action"] = "1+3"
+    with pytest.raises(ValueError, match="review material changed"):
+        apply_packet(output, edited_action, snapshot_sha256=queue)
+    edited_snapshot = copy.deepcopy(packet)
+    edited_snapshot["snapshot_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="packet metadata differs"):
+        apply_packet(output, edited_snapshot, snapshot_sha256=queue)
+    with ReleaseReader(output / "scores") as current:
+        assert current.manifest_sha256 == report["repaired_sha256"]
+    assert (
+        verify_trajectory_repair(
+            output / "scores",
+            queue=output / "review",
+            queue_sha256=queue,
+            baseline_sha256=stage["baseline_sha256"],
+            repaired_sha256=report["repaired_sha256"],
+        )["verified_rows"]
+        == 1
+    )

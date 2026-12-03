@@ -765,3 +765,30 @@ historical snapshot and verified that restaging did not replace the
 current repaired scores. In the two-receipt control, the other 32 rows
 remained byte-for-byte identical. The simulated labels were excluded
 from the pending queue.
+
+### Exchange a blind packet with a reviewer
+
+Export the portable packet using the queue digest reported by the staging
+command. It contains the question, preceding actions, calculator action and
+result. The source row, target answer and branch outcomes stay in the pinned
+evidence. The reviewer only edits the "verdict" fields. An untouched field is
+pending, and an explicit "uncertain" is a completed judgment.
+
+~~~bash
+python -m curation_lab.feedback_packet runs/feedback-review --snapshot QUEUE_SHA256 export blind.json
+python -m curation_lab.feedback_packet runs/feedback-review --snapshot QUEUE_SHA256 apply returned.json
+~~~
+
+Use the same packet for cumulative verdicts. Each successful import creates
+a scored version from the complete set of verdicts in that packet. The
+importer checks the displayed material against the original assignments and
+binds each verdict to the exact assignment digest before publication.
+Reapplying an identical packet produces the same version. The existing
+snapshot verifier accepts the three digests printed by "apply".
+
+The [real-trajectory replay](results/portable-feedback-review.json) exported
+two byte-identical 34-item packets. Applying two simulated verdicts twice
+produced the same score version. Independent snapshot verification checked
+every row and found changes only at the two reviewed ordinals. Editing a
+question in the returned file was rejected, leaving the current version
+unchanged. This run collected zero independent verdicts.
