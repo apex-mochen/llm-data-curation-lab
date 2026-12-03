@@ -803,3 +803,20 @@ The [recorded replay](results/ingest-trajectory-review.json) reused the five
 existing Codex judgments, with heuristic visibility declared. The emitted
 repair verified all 21 calculator steps against the original sources after
 export. Independent human labels have yet to be collected.
+
+### Compare two review passes
+
+~~~bash
+python -m bench.compare_step_reviews runs/step-repair --left FIRST_REPAIR_SHA256 --right SECOND_REPAIR_SHA256
+~~~
+
+Both repairs must cite the same scored baseline and frozen assignments.
+Agreement uses steps with decisions on both sides. The report separately
+counts coverage, includes a label-by-label matrix, and gives source
+coordinates for each disagreement. No shared decisions produces a null
+agreement value.
+
+The [published replay](results/trajectory-review-comparison.json) compares
+five- and two-label deliveries from the same Codex review. Two labels are
+shared and match, three appear only in the fuller delivery, and 16 steps
+are pending in both deliveries. This replay checks coverage accounting.

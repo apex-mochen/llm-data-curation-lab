@@ -281,6 +281,72 @@ def verify_trajectory_repair(
     return result
 
 
+def compare_step_reviews(release, left, right):
+    """Compare decisions that cite the same frozen assignment, keeping pending out of agreement."""
+    release = Path(release)
+    scores, queue = release / "scores", release / "review"
+    sides = []
+    for snapshot in (left, right):
+        if not snapshot:
+            raise ValueError("two pinned repaired snapshots are required")
+        with ReleaseReader(scores, snapshot_sha256=snapshot) as reader:
+            provenance = reader.provenance
+        queue_sha256 = provenance.get("queue_sha256")
+        baseline = provenance.get("baseline_sha256")
+        verify_trajectory_repair(
+            scores, queue=queue, queue_sha256=queue_sha256, baseline_sha256=baseline, repaired_sha256=snapshot
+        )
+        with ReleaseReader(queue, snapshot_sha256=queue_sha256) as reader:
+            reviewer = reader.provenance["reviewer"]
+            assignment = reader.provenance.get("assignment_sha256", queue_sha256)
+        sides.append(
+            {"repaired_sha256": snapshot, "baseline_sha256": baseline, "assignments": assignment, "reviewer": reviewer}
+        )
+
+    lhs, rhs = sides
+    if (lhs["baseline_sha256"], lhs["assignments"]) != (rhs["baseline_sha256"], rhs["assignments"]):
+        raise ValueError("reviews must use the same frozen assignment and scored baseline")
+
+    counts = dict.fromkeys(("both_reviewed", "left_only", "right_only", "pending_both"), 0)
+    matrix = {label: dict.fromkeys(LABELS, 0) for label in LABELS}
+    differences = []
+    with ReleaseReader(scores, snapshot_sha256=left) as first, ReleaseReader(scores, snapshot_sha256=right) as second:
+        for a, b in zip(first, second, strict=True):
+            a, b = json.loads(a), json.loads(b)
+            if "review" in a and "review" in b:
+                counts["both_reviewed"] += 1
+                l_label, r_label = a["effective_label"], b["effective_label"]
+                matrix[l_label][r_label] += 1
+                if l_label != r_label:
+                    differences.append(
+                        {
+                            "step_id": a["id"],
+                            "left": l_label,
+                            "right": r_label,
+                            "source": a["source"],
+                            "review_ids": [a["review"]["review_id"], b["review"]["review_id"]],
+                        }
+                    )
+            elif "review" in a:
+                counts["left_only"] += 1
+            elif "review" in b:
+                counts["right_only"] += 1
+            else:
+                counts["pending_both"] += 1
+
+    agreements = sum(matrix[label][label] for label in LABELS)
+    overlap = counts["both_reviewed"]
+    return {
+        "left": lhs,
+        "right": rhs,
+        "coverage": counts,
+        "matches": agreements,
+        "agreement_on_overlap": agreements / overlap if overlap else None,
+        "label_matrix": matrix,
+        "disagreements": differences,
+    }
+
+
 def replay_trajectory_bundle(bundle, output):
     """Publish baseline and repair from one verified STEM export and report the diff."""
     bundle, output = Path(bundle), Path(output)

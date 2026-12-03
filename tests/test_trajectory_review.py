@@ -8,6 +8,7 @@ from curation_lab.release import ReleaseReader, ReleaseWriter
 from curation_lab.trajectory_export import export_trajectory_repair
 from curation_lab.trajectory_review import (
     apply_trajectory_reviews,
+    compare_step_reviews,
     ingest_step_labels,
     replay_trajectory_bundle,
     verify_trajectory_repair,
@@ -293,3 +294,31 @@ def test_ingest_binds_second_reader_to_the_same_assignments(tmp_path):
     assert exported["review_counts"] == newer["review_counts"]
     with ReleaseReader(portable / "review", snapshot_sha256=options["assignment_sha256"]) as assignments:
         assert assignments.provenance["reviewer"]["kind"] == "ai"
+
+
+def test_compare_counts_only_shared_decisions_in_agreement(tmp_path):
+    bundle, output = tmp_path / "bundle", tmp_path / "output"
+    write_bundle(bundle)
+    report = replay_trajectory_bundle(bundle, output)
+    first = report["after"]["manifest_sha256"]
+    arguments = {
+        "assignment_sha256": report["after"]["provenance"]["queue_sha256"],
+        "reviewer": {"name": "Fixture reviewer", "kind": "human", "heuristic_visible": False},
+        "rubric": b"Rate progress given preceding actions.",
+    }
+    second = ingest_step_labels(output, {"R01": "uncertain"}, **arguments)
+    compared = compare_step_reviews(output, first, second["snapshot_sha256"])
+    assert compared["coverage"] == {"both_reviewed": 1, "left_only": 0, "right_only": 0, "pending_both": 1}
+    assert compared["agreement_on_overlap"] == 0
+    assert compared["label_matrix"]["unhelpful"]["uncertain"] == 1
+    assert compared["disagreements"][0]["step_id"] == "a"
+    empty, _ = apply_trajectory_reviews(
+        output / "scores",
+        [],
+        queue=output / "review",
+        queue_sha256=arguments["assignment_sha256"],
+        baseline_sha256=report["before"]["manifest_sha256"],
+    )
+    no_overlap = compare_step_reviews(output, first, empty)
+    assert no_overlap["coverage"]["left_only"] == 1
+    assert no_overlap["agreement_on_overlap"] is None

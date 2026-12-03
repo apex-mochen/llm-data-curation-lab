@@ -1,0 +1,48 @@
+{
+  "left": {
+    "repaired_sha256": "327e0749ae859a73498806b8f63ef6fdfbff138ea5f43397d9a9bb98d3cda942",
+    "baseline_sha256": "1d1acf31a8a5a8d1611d56cb8e9d917185043e12d23fa866dd80bbfa649379c7",
+    "assignments": "c624685c4e0943ef00898d435e0eeee8b44e3c60a2f14f498fc8a81b66ccbbbd",
+    "reviewer": {
+      "name": "Codex",
+      "kind": "ai",
+      "heuristic_visible": true
+    }
+  },
+  "right": {
+    "repaired_sha256": "0199295b48d705770abe8c6956c52ebd51a9f7a7d1c1e6a4b1b3ff8a44f17d13",
+    "baseline_sha256": "1d1acf31a8a5a8d1611d56cb8e9d917185043e12d23fa866dd80bbfa649379c7",
+    "assignments": "c624685c4e0943ef00898d435e0eeee8b44e3c60a2f14f498fc8a81b66ccbbbd",
+    "reviewer": {
+      "name": "Codex",
+      "kind": "ai",
+      "heuristic_visible": true
+    }
+  },
+  "coverage": {
+    "both_reviewed": 2,
+    "left_only": 3,
+    "right_only": 0,
+    "pending_both": 16
+  },
+  "matches": 2,
+  "agreement_on_overlap": 1.0,
+  "label_matrix": {
+    "helpful": {
+      "helpful": 2,
+      "unhelpful": 0,
+      "uncertain": 0
+    },
+    "unhelpful": {
+      "helpful": 0,
+      "unhelpful": 0,
+      "uncertain": 0
+    },
+    "uncertain": {
+      "helpful": 0,
+      "unhelpful": 0,
+      "uncertain": 0
+    }
+  },
+  "disagreements": []
+}
