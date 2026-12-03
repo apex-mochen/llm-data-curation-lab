@@ -878,3 +878,59 @@ The [published replay](results/trajectory-review-comparison.json) compares
 five- and two-label deliveries from the same Codex review. Two labels are
 shared and match, three appear only in the fuller delivery, and 16 steps
 are pending in both deliveries. This replay checks coverage accounting.
+
+### Open the trajectory audit dashboard
+
+Download the [self-contained HTML](results/trajectory-audit-dashboard.html)
+and open it in a browser. The run includes 2 correct answers, 14 incorrect
+answers and 4 cases without a final answer. Filter by final result, tool use,
+original scoring rule, or review outcome. Select a case to see the observed
+turns, label history, review ID, and source and release hashes.
+
+Start with `gsm8k-test:1265`. The fourth observed turn evaluated `16/6` to
+`8/3`. The new-action heuristic labeled it helpful and the five-decision
+Codex snapshot corrected it to unhelpful. In the two-decision view it is
+pending. For a correct comparison case, filter to Correct and select
+`gsm8k-test:1081`. These snapshots use the same frozen model answers and
+21 verified calculator steps. They compare review coverage from one AI
+reviewer. Human blinded labels are pending.
+
+To regenerate the page, follow the checked replay above using the rollout
+directory from the pinned STEM checkout. The second snapshot retains the two
+helpful judgments from the original review, a deliberately partial delivery.
+Replay it alongside the complete historical snapshot.
+
+~~~bash
+src=../stem-data-lab/results/gsm8k-tool-rollouts
+python ../stem-data-lab/export_step_review.py "$src" runs/dashboard-bundle
+python -m bench.replay_step_review runs/dashboard-bundle runs/dashboard-replay \
+  --source-dataset test.jsonl --source-rollouts "$src/rollouts.jsonl"
+
+python - <<'PY'
+import json
+from pathlib import Path
+from curation_lab.trajectory_review import apply_trajectory_reviews
+
+root = Path("runs/dashboard-replay")
+report = json.loads((root / "report.json").read_bytes())
+decisions = json.loads((root / "bound-decisions.json").read_bytes())
+partial, _ = apply_trajectory_reviews(
+    root / "scores",
+    [row for row in decisions if row["verdict"] == "helpful"],
+    queue=root / "review",
+    queue_sha256=report["after"]["provenance"]["queue_sha256"],
+    baseline_sha256=report["before"]["manifest_sha256"],
+    activate=False,
+)
+print(report["after"]["manifest_sha256"], partial)
+PY
+
+python -m bench.render_trajectory_dashboard runs/dashboard-replay runs/dashboard.html \
+  --repair 327e0749ae859a73498806b8f63ef6fdfbff138ea5f43397d9a9bb98d3cda942 \
+  --repair 0199295b48d705770abe8c6956c52ebd51a9f7a7d1c1e6a4b1b3ff8a44f17d13 \
+  --dataset test.jsonl --rollouts "$src/rollouts.jsonl" --summary "$src/summary.json"
+~~~
+
+The renderer checks the pinned baseline, review queue, decision ledger,
+repaired rows and original sources before writing. Rebuilding from new
+release directories reproduced the published HTML byte for byte.

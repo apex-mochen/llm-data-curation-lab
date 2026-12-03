@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trajectory audit · STEM Data Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#0f1720;--card:#172432;--panel:#1a2b3b;--line:#365064;--text:#eef3f8;--muted:#bacbd7;--mint:#8ce1ca;--amber:#f2c087;--blue:#b1caff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1250px;margin:auto;padding:38px 25px 54px}
+header{padding:0 0 25px;border-bottom:1px solid var(--line)}.top{color:var(--mint);font-size:14px;font-weight:700}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,5vw,52px);letter-spacing:-.045em;margin:3px 0 6px}h2{font-size:20px}h3{font-size:15px}
+.sub,.muted,small{color:var(--muted)}.sub{max-width:850px}.meta{margin-top:16px;display:flex;align-items:center;gap:6px 15px;flex-wrap:wrap}.meta strong{color:var(--mint)}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0}
+.metric,.box{border:1px solid var(--line);background:var(--card);border-radius:12px}
+.metric{padding:13px 16px}.metric strong{display:block;font-size:27px;line-height:1.25;color:var(--mint)}.metric span{color:var(--muted);font-size:13px}
+.layout{display:grid;grid-template-columns:minmax(232px,3fr) minmax(0,7fr);gap:16px;align-items:start}
+.box{padding:18px}.chart{display:grid;gap:8px;margin:11px 0 16px}.bar{display:grid;grid-template-columns:86px minmax(0,1fr) 23px;align-items:center;gap:8px;width:100%;font-size:13px;text-align:left}.track{height:8px;background:var(--line);border-radius:5px;overflow:hidden}.fill{display:block;background:var(--blue);height:100%;border-radius:5px}.bar[aria-pressed=true]{border-color:var(--mint)}.filter{display:grid;gap:8px;margin:11px 0}.filter label{display:grid;gap:3px;color:var(--muted);font-size:13px}
+button,select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 8px;cursor:pointer}
+button:hover,select:hover{border-color:var(--blue)}button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+#cases{display:grid;gap:5px;max-height:325px;overflow:auto;padding:3px;margin:6px -3px 0}.case{display:flex;justify-content:space-between;gap:3px 9px;text-align:left;font-size:13px}.case[aria-pressed=true]{border-color:var(--mint);background:#20403f}
+.detail{display:grid;gap:14px}.case-head{display:flex;align-items:center;justify-content:space-between;gap:7px 14px;flex-wrap:wrap}.chip{display:inline-block;padding:2px 8px;border:1px solid currentColor;border-radius:5px;font-size:12px;color:var(--blue)}.chip.correct,.chip.confirmed{color:var(--mint)}.chip.incorrect,.chip.corrected,.chip.uncertainty-changed{color:var(--amber)}
+.answer{display:flex;gap:9px 20px;flex-wrap:wrap;font-variant-numeric:tabular-nums}.answer strong{color:var(--mint)}
+details{border-top:1px solid var(--line);padding:11px 0 0}summary{color:var(--blue);cursor:pointer}.tools{display:grid;gap:7px;margin-top:10px}.step{padding:9px 10px;background:var(--panel);border:1px solid var(--line);border-radius:7px}.step summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.step summary::before{content:"+";font-weight:bold}.step[open] summary::before{content:"−"}
+.step summary span:first-of-type{flex:1}.step .fields{margin-top:9px}.fields{display:grid;grid-template-columns:minmax(100px,150px) minmax(0,1fr);gap:5px 10px;font-size:13px;margin:8px 0 0}.fields dt{color:var(--muted)}.fields dd{margin:0;overflow-wrap:anywhere}.fields .mono,code{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+a{color:var(--blue)}[hidden]{display:none!important}.reference{white-space:pre-wrap;margin:8px 0;color:var(--muted)}
+@media(max-width:750px){main{padding:21px 13px 36px}.layout{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.box{padding:13px}#cases{max-height:190px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p class="top">STEM Data Lab × LLM Data Curation Lab</p>
+  <h1>Trajectory audit</h1>
+  <p class="sub">Trace a model result to its calculator steps, review decisions, and the source row.</p>
+  <p id="model" class="meta"></p>
+</header>
+<section id="metrics" class="metrics" aria-label="Run totals"></section>
+<div class="layout">
+  <aside class="box">
+    <h2>Find a case</h2>
+    <div id="distribution" class="chart" aria-label="Filter by final result"></div>
+    <div class="filter">
+      <label>Review snapshot <select id="snapshot"></select></label>
+      <label>Tool path <select id="tool"><option value="">All paths</option><option value="calc">Used calculator</option><option value="none">No calculator</option></select></label>
+      <label>Scoring rule <select id="rule"><option value="">All rules</option></select></label>
+      <label>Review outcome <select id="review-filter"><option value="">All outcomes</option></select></label>
+    </div>
+    <p id="count" class="muted" aria-live="polite"></p>
+    <div id="cases"></div>
+  </aside>
+  <section id="detail" class="box detail" aria-label="Case detail" aria-live="polite"></section>
+</div>
+</main>
+<script id="audit-data" type="application/json">{{DASHBOARD_DATA}}</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("audit-data").textContent);
+const byId=(id)=>document.getElementById(id);
+function el(tag,text,cls){
+  const node=document.createElement(tag);
+  if(text!==undefined) node.textContent=text;
+  if(cls) node.className=cls;
+  return node;
+}
+function option(select,value,label) {
+  const node=el("option",label); node.value=value; select.append(node);
+}
+function chip(text){return el("span",text,"chip "+text.toLowerCase().replaceAll(" ","-"))}
+function addFields(parent,pairs){
+  const list=el("dl",undefined,"fields");
+  for(const [key,value] of pairs){
+    const field=el("dd");
+    if(value instanceof Node) field.append(value); else field.textContent=value??"—";
+    list.append(el("dt",key),field);
+  }
+  parent.append(list);
+}
+function link(label,url){const a=el("a",label);a.href=url;a.target="_blank";a.rel="noopener";return a}
+function label(value){return String(value).replaceAll("_"," ")}
+function disclosure(title,cls){const node=el("details",undefined,cls);node.append(el("summary",title));return node}
+const outcomes=["Correct","Incorrect","No final"];
+const reviewOutcomes=["Corrected","Confirmed","Pending","Uncertainty changed"];
+const calc=(s)=>s.action==="CALC";
+const params=new URLSearchParams(location.search);
+const selectedSnapshot=byId("snapshot");
+for(const [i,s] of data.snapshots.entries()){
+  const n=Object.values(s.steps).filter((step)=>step.review).length;
+  option(selectedSnapshot,String(i),n+" decisions · "+s.pin.slice(0,8));
+}
+const allSteps=data.cases.flatMap((c)=>c.steps).filter(calc);
+for(const rule of [...new Set(allSteps.map((s)=>s.verdict))].sort()){
+  option(byId("rule"),rule,label(rule));
+}
+for(const value of reviewOutcomes) option(byId("review-filter"),value,value);
+let selected=params.get("case");
+let resultFilter=outcomes.includes(params.get("result"))?params.get("result"):"";
+if(params.has("snapshot")&&Number.isInteger(Number(params.get("snapshot")))&&data.snapshots[Number(params.get("snapshot"))]){
+  selectedSnapshot.value=params.get("snapshot");
+}
+const details=byId("detail"),slices=byId("distribution"),list=byId("cases");
+byId("model").append(el("strong",data.model),el("span",data.dataset+" "+data.split),el("span","Seed "+data.seed),el("span","Evaluation only"));
+
+function drawCase(c,snapshot){
+  details.replaceChildren();
+  if(!c){details.append(el("h2","No matching cases"),el("p","Change or clear a filter to see cases.","muted"));return}
+  const heading=el("div",undefined,"case-head");
+  heading.append(el("h2",c.id),chip(c.result));
+  details.append(heading,el("p",c.question));
+  const answers=el("div",undefined,"answer");
+  answers.append(el("span","Final answer "+(c.final??"—")),el("strong","Expected "+c.target));
+  details.append(answers);
+  const ref=disclosure("Reference solution"); const ans=el("p",c.reference_answer,"reference");ref.append(ans);details.append(ref);
+  const toolPath=el("section");
+  toolPath.append(el("h3","Observed turns"));
+  const tools=el("div",undefined,"tools");
+  for(const s of c.steps){
+    const repair=snapshot.steps[c.id+":turn:"+s.turn];
+    const item=el("details",undefined,"step");
+    item.open=repair?.outcome==="Corrected";
+    const summary=el("summary");
+    summary.append(el("span",(s.turn+1)+" · "+(s.action??"Unparsed")+(s.argument?" "+s.argument:"")));
+    summary.append(chip(repair?.outcome??label(s.verdict)));
+    item.append(summary);
+    const fields=[["Model output",el("code",s.raw)],["Observation",s.observed],["Original scoring rule",label(s.verdict)]];
+    if(repair){
+      fields.push(["Baseline label",repair.before],["Effective label",repair.after],["Baseline row SHA-256",el("code",repair.before_sha256)],
+        ["Repaired row SHA-256",el("code",repair.after_sha256)]);
+      if(repair.review){
+        fields.push(["Review decision",repair.review.review_id+" · "+repair.review.reviewer.name+" ("+repair.review.reviewer.kind+")"],
+          ["Assignment row SHA-256",el("code",repair.review.assignment_sha256)],["Rubric SHA-256",el("code",repair.review.rubric_notes_sha256)]);
+      }
+    }
+    addFields(item,fields);
+    tools.append(item);
+  }
+  toolPath.append(tools);
+  details.append(toolPath);
+  const lineage=disclosure("Source and version lineage");
+  const source=data.source_verification;
+  addFields(lineage,[
+    ["Source row",data.dataset+" "+data.split+" JSONL · index "+c.source_row],
+    ["Dataset revision",link(data.revision,"https://github.com/openai/grade-school-math/blob/"+encodeURIComponent(data.revision)+"/grade_school_math/data/test.jsonl")],
+    ["Dataset SHA-256",el("code",source.dataset_sha256)],["Rollout row",c.rollout_row],
+    ["Rollout SHA-256",el("code",source.rollouts_sha256)],["Rollout row SHA-256",el("code",c.rollout_row_sha256)],
+    ["Run summary SHA-256",el("code",data.summary_sha256)],["Baseline manifest",el("code",snapshot.baseline)],
+    ["Repaired manifest",el("code",snapshot.pin)],["Review queue",el("code",snapshot.queue)],
+    ["Decision ledger",el("code",snapshot.ledger)],["Training membership","Evaluation only"]
+  ]);
+  details.append(lineage);
+}
+function draw(){
+  const snapshot=data.snapshots[Number(selectedSnapshot.value)];
+  const all=Object.values(snapshot.steps);
+  const metrics=byId("metrics");
+  metrics.replaceChildren();
+  for(const [name,n] of [
+    ["Frozen model rollouts",data.cases.length],
+    ["Correct final answers",data.cases.filter((c)=>c.result==="Correct").length],
+    ["Calculator steps verified",all.length],
+    ["Corrections / reviewed steps",all.filter((s)=>s.outcome==="Corrected").length+" / "+all.filter((s)=>s.review).length]
+  ]){
+    const tile=el("div",undefined,"metric");tile.append(el("strong",n),el("span",name));metrics.append(tile);
+  }
+  const reviewer=snapshot.reviewer;
+  const panel=byId("model");
+  const stamp=el("span","Reviewer "+reviewer.name+" ("+reviewer.kind+") · heuristic "+(reviewer.heuristic_visible?"visible":"hidden"),"review-stamp");
+  if(panel.lastElementChild?.className==="review-stamp") panel.lastElementChild.remove();
+  panel.append(stamp);
+  slices.replaceChildren();
+  for(const result of outcomes){
+    const n=data.cases.filter((c)=>c.result===result).length;
+    const button=el("button",undefined,"bar");
+    button.setAttribute("aria-pressed",String(result===resultFilter));
+    const track=el("span",undefined,"track");const fill=el("span",undefined,"fill");
+    fill.style.width=(100*n/data.cases.length)+"%";track.append(fill);
+    button.append(el("span",result),track,el("span",n));
+    button.onclick=()=>{resultFilter=result===resultFilter?"":result;draw();[...slices.children].find((b)=>b.firstChild.textContent===result).focus()};
+    slices.append(button);
+  }
+  const tool=byId("tool").value,rule=byId("rule").value,outcome=byId("review-filter").value;
+  const visible=data.cases.filter((c)=>{
+    if(resultFilter&&c.result!==resultFilter) return false;
+    const steps=c.steps.filter(calc);
+    if((tool==="calc"&&!steps.length)||(tool==="none"&&steps.length)) return false;
+    return (!rule&&!outcome)||steps.some((s)=>(!rule||s.verdict===rule)&&
+      (!outcome||snapshot.steps[c.id+":turn:"+s.turn]?.outcome===outcome));
+  });
+  if(!visible.some((c)=>c.id===selected)){
+    selected=(visible.find((c)=>c.steps.some((s)=>snapshot.steps[c.id+":turn:"+s.turn]?.outcome==="Corrected"))??visible[0])?.id;
+  }
+  byId("count").textContent=visible.length+" of "+data.cases.length+" cases";
+  list.replaceChildren();
+  for(const c of visible){
+    const b=el("button",undefined,"case");b.setAttribute("aria-pressed",String(selected===c.id));b.dataset.case=c.id;
+    b.append(el("span",c.id),el("small",c.result));
+    b.onclick=()=>{selected=c.id;draw();[...list.children].find((row)=>row.dataset.case===c.id).focus()};
+    list.append(b);
+  }
+  drawCase(visible.find((c)=>c.id===selected),snapshot);
+}
+for(const id of ["snapshot","tool","rule","review-filter"])byId(id).addEventListener("change",draw);
+draw();
+</script>
+</body>
+</html>
