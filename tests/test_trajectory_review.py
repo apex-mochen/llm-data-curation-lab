@@ -1,0 +1,71 @@
+import hashlib
+import json
+
+import pytest
+
+from curation_lab.trajectory_review import apply_trajectory_reviews, replay_trajectory_bundle
+
+
+def write_bundle(path):
+    path.mkdir()
+    rows = [
+        {
+            "id": key,
+            "effective_label": "helpful",
+            "baseline_label": "helpful",
+            "source": {"split": "test", "rollouts_sha256": "source"},
+            "model_output": key,
+        }
+        for key in ("a", "b")
+    ]
+    payloads = {
+        "steps.jsonl": "".join(json.dumps(row) + "\n" for row in rows),
+        "decisions.json": json.dumps([{"review_id": "R01", "id": "a", "verdict": "unhelpful"}]),
+    }
+    for name, content in payloads.items():
+        (path / name).write_bytes(content.encode())
+    manifest = {
+        "format": "frozen-trajectory-review-v1",
+        "purpose": "evaluation-only",
+        "reviewer": {"name": "Codex", "kind": "ai", "heuristic_visible": True},
+        "rollouts": 2,
+        "inputs": {"rollouts.jsonl": "source", "codex-review.md": "notes"},
+        "files": {name: hashlib.sha256(content.encode()).hexdigest() for name, content in payloads.items()},
+    }
+    (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf8")
+
+
+def test_repair_preserves_unreviewed_rows_and_rejects_stale_decisions(tmp_path):
+    bundle, output = tmp_path / "bundle", tmp_path / "output"
+    write_bundle(bundle)
+    report = replay_trajectory_bundle(bundle, output)
+    other = replay_trajectory_bundle(bundle, tmp_path / "replay")
+    assert report == other
+    assert report["label_changes"] == ["a"]
+    assert report["counts"] == {"modified": 1, "unchanged": 1}
+    assert report["review_counts"]["pending"] == 1
+    old, new = (report["changes"][0][side]["record"] for side in ("before", "after"))
+    assert old["source"] == new["source"]
+    assert old["model_output"] == new["model_output"]
+    assert new["baseline_label"] == "helpful" and new["effective_label"] == "unhelpful"
+    assert new["review"]["reviewer"]["kind"] == "ai"
+
+    decisions = json.loads((output / "bound-decisions.json").read_text(encoding="utf8"))
+    decisions[0]["assignment_sha256"] = "stale assignment"
+    with pytest.raises(ValueError, match="different assignment"):
+        apply_trajectory_reviews(
+            output / "scores",
+            decisions,
+            queue=output / "review",
+            queue_sha256=new["review"]["queue_sha256"],
+            baseline_sha256=report["before"]["manifest_sha256"],
+        )
+
+
+def test_bundle_rejects_changed_payload_before_publish(tmp_path):
+    bundle = tmp_path / "bundle"
+    write_bundle(bundle)
+    (bundle / "decisions.json").write_bytes(b"[]")
+    with pytest.raises(ValueError, match="bundle hash mismatch"):
+        replay_trajectory_bundle(bundle, tmp_path / "output")
+    assert not (tmp_path / "output").exists()

@@ -1,0 +1,149 @@
+"""Replay frozen evaluation step reviews into a new scored snapshot."""
+
+import hashlib
+import json
+from pathlib import Path
+
+from .release import ReleaseReader, ReleaseWriter
+from .release_diff import compare_release_samples
+from .review import _line, _reconcile_review_decisions
+
+PURPOSE = "trajectory-evaluation-review-v1"
+LABELS = ("helpful", "unhelpful", "uncertain")
+
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _verified_file(bundle, manifest, name):
+    raw = (bundle / name).read_bytes()
+    if _sha(raw) != manifest["files"][name]:
+        raise ValueError(f"trajectory review bundle hash mismatch: {name}")
+    return raw
+
+
+def _publish(directory, rows, provenance):
+    with ReleaseWriter(directory, 8, provenance) as writer:
+        for row in rows:
+            writer.write(_line(row))
+    return writer.manifest_sha256
+
+
+def apply_trajectory_reviews(scores, decisions, *, queue, queue_sha256, baseline_sha256):
+    """Require decisions to cite the exact assignment, then publish repaired scores."""
+    with ReleaseReader(queue, snapshot_sha256=queue_sha256) as reader:
+        provenance = reader.provenance
+        assigned_rows = reader.num_rows
+    if provenance.get("baseline_sha256") != baseline_sha256:
+        raise ValueError("review queue was prepared for another scored snapshot")
+
+    with ReleaseReader(scores, snapshot_sha256=baseline_sha256) as reader:
+        if reader.provenance.get("purpose") != "evaluation-only" or reader.num_rows != assigned_rows:
+            raise ValueError("review counts or purpose differ from the scored snapshot")
+        rows = [json.loads(line) for line in reader]
+    reconciled = _reconcile_review_decisions(
+        queue, decisions, snapshot_sha256=queue_sha256, purpose=PURPOSE, valid_verdicts=LABELS
+    )
+    with ReleaseReader(queue, snapshot_sha256=queue_sha256) as reader:
+        for line, result in zip(reader, reconciled["decisions"], strict=True):
+            assignment = json.loads(line)
+            row = rows[result["ordinal"]]
+            if row != assignment["record"]:
+                raise ValueError("assignment differs from its original scored step")
+            if result["verdict"] is not None:
+                row["effective_label"] = result["verdict"]
+                row["review"] = {
+                    "review_id": assignment["review_id"],
+                    "reviewer": provenance["reviewer"],
+                    "queue_sha256": queue_sha256,
+                    "assignment_sha256": result["assignment_sha256"],
+                    "rubric_notes_sha256": provenance["rubric_notes_sha256"],
+                }
+
+    after = _publish(
+        scores,
+        rows,
+        {"purpose": "evaluation-only", "baseline_sha256": baseline_sha256, "queue_sha256": queue_sha256},
+    )
+    return after, reconciled["counts"]
+
+
+def replay_trajectory_bundle(bundle, output):
+    """Publish baseline and repair from one verified STEM export and report the diff."""
+    bundle, output = Path(bundle), Path(output)
+    manifest_bytes = (bundle / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_bytes)
+    if manifest.get("format") != "frozen-trajectory-review-v1" or manifest.get("purpose") != "evaluation-only":
+        raise ValueError("expected a frozen evaluation-only trajectory bundle")
+    scored = [json.loads(line) for line in _verified_file(bundle, manifest, "steps.jsonl").splitlines()]
+    reviews = json.loads(_verified_file(bundle, manifest, "decisions.json"))
+    source_sha256 = manifest["inputs"]["rollouts.jsonl"]
+    keys = [row["id"] for row in scored]
+    if len(set(keys)) != len(keys) or any(
+        row["source"]["split"] != "test" or row["source"]["rollouts_sha256"] != source_sha256 for row in scored
+    ):
+        raise ValueError("invalid evaluation step identity or source snapshot")
+    review_by_id = {item["id"]: item for item in reviews}
+    if (
+        len(review_by_id) != len(reviews)
+        or len({item["review_id"] for item in reviews}) != len(reviews)
+        or review_by_id.keys() - set(keys)
+    ):
+        raise ValueError("duplicate or unknown step or review ID")
+    if any(item["verdict"] not in LABELS for item in reviews):
+        raise ValueError("invalid trajectory verdict")
+
+    output.mkdir(parents=True)
+    scores, queue = output / "scores", output / "review"
+    baseline = _publish(
+        scores,
+        scored,
+        {"purpose": "evaluation-only", "bundle_sha256": _sha(manifest_bytes), "rollouts_sha256": source_sha256},
+    )
+    assignments = [
+        {"ordinal": ordinal, "review_id": review_by_id.get(row["id"], {}).get("review_id"), "record": row}
+        for ordinal, row in enumerate(scored)
+    ]
+    queue_sha256 = _publish(
+        queue,
+        assignments,
+        {
+            "purpose": PURPOSE,
+            "baseline_sha256": baseline,
+            "reviewer": manifest["reviewer"],
+            "rubric_notes_sha256": manifest["inputs"]["codex-review.md"],
+        },
+    )
+    decisions = [
+        {
+            "snapshot_sha256": queue_sha256,
+            "ordinal": row["ordinal"],
+            "assignment_sha256": _sha(_line(row).encode()),
+            "verdict": review_by_id[row["record"]["id"]]["verdict"],
+        }
+        for row in assignments
+        if row["review_id"] is not None
+    ]
+    after, counts = apply_trajectory_reviews(
+        scores, decisions, queue=queue, queue_sha256=queue_sha256, baseline_sha256=baseline
+    )
+    report = compare_release_samples(scores, keys, before_sha256=baseline, after_sha256=after)
+    report["rollouts"] = manifest["rollouts"]
+    report["review_counts"] = counts
+    report["baseline_agreement"] = report["repaired_agreement"] = 0
+    report["label_changes"] = []
+    for change in report["changes"]:
+        old = change["before"]["record"]
+        new = change["after"]["record"]
+        if "review" not in new:
+            continue
+        label = review_by_id[change["id"]]["verdict"]
+        report["baseline_agreement"] += old["effective_label"] == label
+        report["repaired_agreement"] += new["effective_label"] == label
+        if old["effective_label"] != new["effective_label"]:
+            report["label_changes"].append(change["id"])
+
+    (output / "bound-decisions.json").write_text(_line(decisions), encoding="utf8", newline="\n")
+    (output / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
+    return report

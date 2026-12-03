@@ -668,3 +668,26 @@ revision with a review status change, one unchanged published row, and one
 ID absent from both versions. The benchmark is reproduced with the same
 downloaded training split and the deterministic initial audit. Sample IDs
 for this comparison can be read from the result's changes array.
+
+### Repair frozen evaluation labels from a trajectory review
+
+Use STEM Data Lab's export_step_review.py on the frozen GSM8K rollout trial.
+The bundle pins each artifact by hash. The consumer publishes a baseline
+score snapshot and a review assignment release, binds each verdict to that
+assignment's ordinal and SHA-256, and rejects stale decisions before publishing
+the revised score snapshot. Unreviewed steps keep their original rows.
+
+~~~bash
+python -m bench.replay_step_review ../stem-data-lab/runs/frozen-step-review runs/step-repair
+~~~
+
+The [before/after report](results/frozen-step-review-repair.json) uses the same
+20 frozen rollouts and 21 calculator calls. Five rows carry Codex review
+metadata, with label corrections on R03 and R04. Sixteen rows retain their
+original bytes. All 21 steps keep their original model outputs, source IDs,
+source row hashes and ordering. Two fresh runs produced identical decisions,
+reports and snapshot digests.
+
+This is an evaluation-only replay. The 3/5 baseline agreement and 5/5 agreement
+after applying the same five labels verify that the repair took effect. They
+do not measure generalization or independent reviewer agreement.

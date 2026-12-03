@@ -131,7 +131,7 @@ def publish_review_queue(
     return {"rows": len(rows), "snapshot_sha256": writer.manifest_sha256}
 
 
-def restore_review_order(release, deliveries, *, snapshot_sha256):
+def restore_review_order(release, deliveries, *, snapshot_sha256, purpose=PURPOSE):
     """Collect verified JSONL bytes in review order, accepting exact at-least-once redeliveries.
 
     The release manifest bounds the collector to one record per review slot. The
@@ -140,7 +140,7 @@ def restore_review_order(release, deliveries, *, snapshot_sha256):
     if not snapshot_sha256:
         raise ValueError("an exact review snapshot is required")
     manifest, _ = _load_manifest(Path(release), snapshot_sha256)
-    if not isinstance(manifest.get("provenance"), dict) or manifest["provenance"].get("purpose") != PURPOSE:
+    if not isinstance(manifest.get("provenance"), dict) or manifest["provenance"].get("purpose") != purpose:
         raise ValueError("expected a human-review release")
     slots = [None] * manifest["rows"]
     for line in deliveries:
@@ -165,8 +165,14 @@ def restore_review_order(release, deliveries, *, snapshot_sha256):
 
 def reconcile_review_decisions(release, decisions, *, snapshot_sha256):
     """Join retryable human verdicts to a verified, immutable assignment snapshot."""
+    return _reconcile_review_decisions(
+        release, decisions, snapshot_sha256=snapshot_sha256, purpose=PURPOSE, valid_verdicts=VERDICTS
+    )
+
+
+def _reconcile_review_decisions(release, decisions, *, snapshot_sha256, purpose, valid_verdicts):
     with ReleaseReader(release, snapshot_sha256=snapshot_sha256) as reader:
-        assignments = restore_review_order(release, reader, snapshot_sha256=snapshot_sha256)
+        assignments = restore_review_order(release, reader, snapshot_sha256=snapshot_sha256, purpose=purpose)
     digests = [hashlib.sha256(assignment).hexdigest() for assignment in assignments]
     verdicts = {}
     for decision in decisions:
@@ -178,13 +184,13 @@ def reconcile_review_decisions(release, decisions, *, snapshot_sha256):
         if decision.get("assignment_sha256") != digests[ordinal]:
             raise ValueError(f"decision cites a different assignment at ordinal {ordinal}")
         verdict = decision.get("verdict")
-        if verdict not in VERDICTS:
+        if verdict not in valid_verdicts:
             raise ValueError(f"invalid verdict at ordinal {ordinal}")
         if ordinal in verdicts and verdicts[ordinal] != verdict:
             raise ValueError(f"conflicting verdicts at ordinal {ordinal}")
         verdicts[ordinal] = verdict
 
-    counts = dict.fromkeys((*VERDICTS, "pending"), 0)
+    counts = dict.fromkeys((*valid_verdicts, "pending"), 0)
     ordered = []
     for ordinal, digest in enumerate(digests):
         verdict = verdicts.get(ordinal)
