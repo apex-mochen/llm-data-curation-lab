@@ -155,7 +155,7 @@ class ReleaseWriter:
                 Path(self.stream.name).unlink(missing_ok=True)
 
 
-def _load_manifest(root, snapshot_sha256=None):
+def _read_manifest_bytes(root, snapshot_sha256=None):
     if snapshot_sha256 is not None and (
         not isinstance(snapshot_sha256, str) or not re.fullmatch("[0-9a-f]{64}", snapshot_sha256)
     ):
@@ -175,6 +175,11 @@ def _load_manifest(root, snapshot_sha256=None):
         manifest_digest = hashlib.sha256(data).hexdigest()
         if manifest_digest != snapshot_sha256:
             raise ValueError("retained snapshot manifest failed SHA-256 verification")
+    return data, manifest_digest
+
+
+def _load_manifest(root, snapshot_sha256=None):
+    data, manifest_digest = _read_manifest_bytes(root, snapshot_sha256)
     manifest = json.loads(data)
     if not isinstance(manifest, dict) or manifest.get("format") != "curation-jsonl-v1":
         raise ValueError("invalid release manifest format")

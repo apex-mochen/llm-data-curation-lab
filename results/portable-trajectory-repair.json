@@ -1,0 +1,37 @@
+{
+  "source_rollouts": 20,
+  "source_rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+  "source_current_snapshot_sha256": "0199295b48d705770abe8c6956c52ebd51a9f7a7d1c1e6a4b1b3ff8a44f17d13",
+  "packages": {
+    "historical": {
+      "verified_rows": 21,
+      "snapshot_sha256": "327e0749ae859a73498806b8f63ef6fdfbff138ea5f43397d9a9bb98d3cda942",
+      "review_counts": {
+        "helpful": 2,
+        "unhelpful": 3,
+        "uncertain": 0,
+        "pending": 16
+      },
+      "baseline_sha256": "1d1acf31a8a5a8d1611d56cb8e9d917185043e12d23fa866dd80bbfa649379c7",
+      "queue_sha256": "c624685c4e0943ef00898d435e0eeee8b44e3c60a2f14f498fc8a81b66ccbbbd",
+      "decisions_sha256": "27a85ffe61c01a4c0d753100813873af8518e9a23a612022c2d2a5726154c4cd",
+      "files": 13,
+      "bytes": 67671
+    },
+    "current": {
+      "verified_rows": 21,
+      "snapshot_sha256": "0199295b48d705770abe8c6956c52ebd51a9f7a7d1c1e6a4b1b3ff8a44f17d13",
+      "review_counts": {
+        "helpful": 2,
+        "unhelpful": 0,
+        "uncertain": 0,
+        "pending": 19
+      },
+      "baseline_sha256": "1d1acf31a8a5a8d1611d56cb8e9d917185043e12d23fa866dd80bbfa649379c7",
+      "queue_sha256": "c624685c4e0943ef00898d435e0eeee8b44e3c60a2f14f498fc8a81b66ccbbbd",
+      "decisions_sha256": "049e85ea4a8aa69a54f3af36153b39e061885b446f7e44ce9d64c02959180787",
+      "files": 12,
+      "bytes": 58832
+    }
+  }
+}

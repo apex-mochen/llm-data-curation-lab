@@ -734,3 +734,22 @@ On the [frozen GSM8K replay](results/review-decision-ledger.json), the same
 as a delivery test. With the convenience file unavailable, both snapshots
 resolved their respective ledgers and verified all rows. Reordering and
 redelivering the same decisions produced the same newer snapshot.
+
+### Verify a repair on another machine
+
+Export a selected repair into a new directory. The export holds the baseline,
+review queue, repaired rows, and the pinned decisions. It verifies the copied
+files before making the directory available.
+
+~~~bash
+python -m bench.export_step_review runs/step-repair runs/portable-repair --repaired REPAIRED_SHA256
+python -m bench.verify_step_review runs/portable-repair --baseline BASELINE_SHA256 --queue QUEUE_SHA256 --repaired REPAIRED_SHA256
+~~~
+
+The export prints the manifest hashes for the second command. The portable
+directory can be moved to another machine with this checkout installed.
+
+Both releases from the [GSM8K portability check](results/portable-trajectory-repair.json)
+verified all 21 scored steps using only their exported files and pinned hashes.
+The older release carries its five decisions even after a newer two-decision
+release becomes current. Each export contains one decision ledger.

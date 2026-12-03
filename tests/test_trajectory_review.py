@@ -5,6 +5,7 @@ import pytest
 
 from curation_lab import trajectory_review
 from curation_lab.release import ReleaseReader, ReleaseWriter
+from curation_lab.trajectory_export import export_trajectory_repair
 from curation_lab.trajectory_review import apply_trajectory_reviews, replay_trajectory_bundle, verify_trajectory_repair
 
 
@@ -188,3 +189,46 @@ def test_legacy_repaired_snapshots_accept_explicit_ledger(tmp_path):
         verify_trajectory_repair(scores, **options)
     decisions = json.loads((output / "bound-decisions.json").read_text(encoding="utf8"))
     assert verify_trajectory_repair(scores, decisions, **options)["verified_rows"] == 2
+
+
+def test_export_is_independent_and_selects_only_the_pinned_history(tmp_path):
+    bundle, output = tmp_path / "bundle", tmp_path / "output"
+    write_bundle(bundle)
+    report = replay_trajectory_bundle(bundle, output)
+    original = report["after"]["manifest_sha256"]
+    decisions = json.loads((output / "bound-decisions.json").read_text(encoding="utf8"))
+    options = {
+        "queue": output / "review",
+        "queue_sha256": report["after"]["provenance"]["queue_sha256"],
+        "baseline_sha256": report["before"]["manifest_sha256"],
+    }
+    newer, _ = apply_trajectory_reviews(output / "scores", [], **options)
+    assert newer != original
+    portable = tmp_path / "portable"
+    exported = export_trajectory_repair(output, portable, repaired_sha256=original)
+    assert exported["verified_rows"] == 2
+    with pytest.raises(FileExistsError):
+        export_trajectory_repair(output, portable, repaired_sha256=newer)
+    output.rename(tmp_path / "unavailable")
+
+    with ReleaseReader(portable / "scores") as reader:
+        assert reader.manifest_sha256 == original
+    with pytest.raises(FileNotFoundError):
+        ReleaseReader(portable / "scores", snapshot_sha256=newer)
+    options["queue"] = portable / "review"
+    verified = verify_trajectory_repair(portable / "scores", repaired_sha256=original, **options)
+    assert verified["review_counts"]["unhelpful"] == 1
+    assert verify_trajectory_repair(portable / "scores", decisions, repaired_sha256=original, **options) == verified
+
+
+def test_export_rejects_corrupted_copied_ledger_before_activation(tmp_path):
+    bundle, output = tmp_path / "bundle", tmp_path / "output"
+    write_bundle(bundle)
+    report = replay_trajectory_bundle(bundle, output)
+    old = report["after"]
+    ledger = output / "scores" / "decisions" / f"{old['provenance']['decisions_sha256']}.json"
+    ledger.write_bytes(b"[]")
+    portable = tmp_path / "portable"
+    with pytest.raises(ValueError, match="ledger failed SHA-256"):
+        export_trajectory_repair(output, portable, repaired_sha256=old["manifest_sha256"])
+    assert not portable.exists()
