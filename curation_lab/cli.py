@@ -91,9 +91,17 @@ def build_parser() -> argparse.ArgumentParser:
     version.add_argument("--snapshot-sha256", help="open this exact current or retained release")
     read_parser.add_argument("--shard-url", help="HTTP(S) base URL for immutable shard objects")
     read_parser.add_argument("--shard-cache", type=Path, help="shared local cache for HTTP(S) shards")
+    read_parser.add_argument("--range-index", type=Path, help="pinned row range sidecar for HTTP reads")
+    read_parser.add_argument("--range-index-sha256", help="expected SHA-256 of the sidecar bytes")
     read_parser.add_argument("--resume", type=Path, help="read a saved reader checkpoint")
     read_parser.add_argument("--save-state", type=Path, help="save the next position after flushing stdout")
     read_parser.add_argument("--limit", type=int, help="maximum rows to emit in this invocation")
+
+    index_parser = sub.add_parser("index-ranges", help="verify a release and build its HTTP row range index")
+    index_parser.add_argument("--release", type=Path, required=True)
+    index_parser.add_argument("--snapshot-sha256", required=True)
+    index_parser.add_argument("--output", type=Path, required=True)
+    index_parser.add_argument("--chunk-rows", type=int, default=32)
 
     trace = sub.add_parser("trace", help="find a sample in current or retained training snapshots")
     trace.add_argument("--release", required=True)
@@ -168,6 +176,18 @@ def _read_partition(args):
     if args.shard_cache and not args.shard_url:
         raise ValueError("--shard-cache requires --shard-url")
     shard_source = HttpShardSource(args.shard_url, args.shard_cache) if args.shard_url else None
+    range_index = None
+    if args.range_index is not None or args.range_index_sha256 is not None:
+        if not (args.shard_url and args.range_index and args.range_index_sha256):
+            raise ValueError("range reads require --shard-url, --range-index and --range-index-sha256")
+        from .range_index import RangeIndex
+
+        range_index = RangeIndex(
+            args.release,
+            args.range_index,
+            snapshot_sha256=args.snapshot_sha256 or args.manifest_sha256,
+            index_sha256=args.range_index_sha256,
+        )
     checkpoint = json.loads(args.resume.read_bytes()) if args.resume else None
     with ReleaseReader(
         args.release,
@@ -178,6 +198,7 @@ def _read_partition(args):
         manifest_sha256=args.manifest_sha256,
         snapshot_sha256=args.snapshot_sha256,
         shard_source=shard_source,
+        range_index=range_index,
     ) as reader:
         for line in islice(reader, args.limit):
             sys.stdout.buffer.write(line)
@@ -244,6 +265,15 @@ def main(argv=None) -> int:
                 )
         except (OSError, ValueError, KeyError) as exc:
             parser.exit(2, f"review reconciliation failed: {exc}\n")
+    elif args.command == "index-ranges":
+        from .range_index import build_range_index
+
+        try:
+            stats = build_range_index(
+                args.release, args.output, snapshot_sha256=args.snapshot_sha256, chunk_rows=args.chunk_rows
+            )
+        except (OSError, ValueError) as exc:
+            parser.exit(2, f"range index failed: {exc}\n")
     elif args.command == "read":
         try:
             _read_partition(args)

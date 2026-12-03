@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock
 from urllib.parse import urlsplit
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from .release import _publication_lock, _verify_shard_stream
 
@@ -24,6 +24,22 @@ class HttpShardSource:
 
     def _response(self, shard):
         return urlopen(self.base_url + shard["path"], timeout=60)
+
+    @contextmanager
+    def open_range(self, shard, start, end):
+        request = Request(
+            self.base_url + shard["path"],
+            headers={"Range": f"bytes={start}-{end - 1}", "Accept-Encoding": "identity"},
+        )
+        expected = f"bytes {start}-{end - 1}/{shard['bytes']}"
+        with urlopen(request, timeout=60) as stream:
+            if (
+                stream.status != 206
+                or stream.headers.get("Content-Range") != expected
+                or stream.headers.get("Content-Encoding", "identity") != "identity"
+            ):
+                raise ValueError(f"unexpected HTTP byte range for {shard['path']}")
+            yield stream
 
     @contextmanager
     def open(self, shard):

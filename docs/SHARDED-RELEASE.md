@@ -113,6 +113,36 @@ At 32 ranks, row partitioning gave every rank 28 complete batches and verified 2
 python -m bench.bench_reader_balance --cache ./gsm8k-cache --output balance.json
 ```
 
+### Reading verified byte ranges over HTTP
+
+For row-balanced ranks and mid-shard checkpoints, the reader can request one contiguous byte range covering the selected rows. Build the range index once from the verified local release and pin its SHA-256 alongside the manifest SHA-256. The index records complete row chunks, their lengths and their digests. The reader requires HTTP 206 with the exact Content-Range and verifies all selected chunks before yielding any row from that shard. Whole shards still use their original digest. The existing checkpoint works with local, full-object HTTP and range readers.
+
+```bash
+python -m curation_lab.cli index-ranges --release release --snapshot-sha256 "$pin" \
+  --chunk-rows 32 --output ranges.json
+python -m curation_lab.cli read --release local-manifest --snapshot-sha256 "$pin" \
+  --shard-url "$endpoint" --range-index ranges.json --range-index-sha256 "$index_pin" \
+  --partition rows --rank 16 --world-size 32 --resume rank-16.json > rank-16-rest.jsonl
+```
+
+Here `index_pin` is the digest printed by `index-ranges`. A partial request reads the complete chunks bordering the rank window and can include adjacent rows. The next-row cursor defines the beginning of that window. Range mode only changes consumption of selected rows. The release manifest and the training distribution stay the same. The index is verified during each CLI invocation, and SDK callers can share one validated index in-process. When set, the whole-object cache applies to reads that cover the entire shard. Partial reads fetch from the endpoint.
+
+The benchmark used the same 7,290 GSM8K training examples in a single 4.43 MB object and across 29 smaller objects. It used 32 row-balanced ranks, at most 8 concurrent reader threads and three rotated trials per arm on a Windows loopback HTTP endpoint with 5 ms handler delay and a 12 MiB/s cap per response. Timing includes reader startup, verification and collection of every requested row. The range arm loads and validates the index inside the timed operation. Resume uses the same checkpoint in each arm, at 75% of each rank's rows. This replay measures the training input path on one host. [Raw per-run output digests and timings](../bench/http_range_results.json)
+
+| Layout and workload | Direct full-object GETs / bytes | Cold shared cache GETs / bytes | Range GETs / bytes | Median seconds, direct / cache / range |
+|---|---:|---:|---:|---:|
+| One object, one resumed rank (57 rows) | 1 / 4,434,039 | 1 / 4,434,039 | 1 / 57,694 | 0.3934 / 0.3990 / 0.0135 |
+| One object, all ranks fresh (7,290 rows) | 32 / 141,889,248 | 1 / 4,434,039 | 32 / 4,965,025 | 1.6101 / 0.5595 / 0.1113 |
+| 29 objects, all ranks fresh (7,290 rows) | 60 / 9,267,065 | 29 / 4,434,039 | 60 / 4,965,025 | 0.2158 / 0.1593 / 0.1533 |
+| 29 objects, all ranks resumed (1,824 rows) | 38 / 5,851,459 | 29 / 4,434,039 | 38 / 1,717,065 | 0.1265 / 0.1334 / 0.0852 |
+
+Use range reads for sparse or cold mid-shard resumes. Consider the shared cache when colocated ranks repeatedly consume the full dataset. On the 29-object full scan it issued fewer requests and read fewer bytes than ranges. It also avoids HTTP on verified hits. The one-object index was 17,969 bytes and is read as local metadata. Range request billing, shared provider bandwidth, GPU utilization and multi-host behavior require a separate measurement.
+
+```bash
+python -m bench.bench_http_ranges release-replay/pair-0-direct ./http-ranges \
+  --ranks 32 --workers 8 --repeats 3 --chunk-rows 32 --delay-ms 5 --mib-per-second 12
+```
+
 ### Reading part of a large shared shard
 
 For a shard over 1 MiB, a rank needing only a prefix, middle range or suffix now copies just those rows into its verification buffer. It still hashes every source byte, counts every LF and checks the shard terminator before yielding rows. A failure anywhere in the shard prevents delivery from that shard. The same path applies when a checkpoint resumes partway through a shard. A selected range larger than the in-memory spool limit can still spill to disk.

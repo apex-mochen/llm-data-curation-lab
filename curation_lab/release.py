@@ -290,6 +290,30 @@ class _RowSliceWriter:
         self.output.write(memoryview(block)[left:right])
 
 
+def _copy_verified_range(source, shard, chunks, start, stop, spool):
+    offset, first_row = chunks[0][:2]
+    end = chunks[-1][0] + chunks[-1][2]
+    window = _RowSliceWriter(spool, start - first_row, stop - first_row)
+    with source.open_range(shard, offset, end) as stream:
+        for _, _, length, rows, expected in chunks:
+            sha256 = hashlib.sha256()
+            received = lines = 0
+            terminated = False
+            while received < length:
+                data = stream.read(min(_SPOOL_LIMIT, length - received))
+                if not data:
+                    break
+                received += len(data)
+                lines += data.count(b"\n")
+                terminated = data.endswith(b"\n")
+                sha256.update(data)
+                window.write(data)
+            if (received, lines, sha256.hexdigest(), terminated) != (length, rows, expected, True):
+                raise ValueError(f"range chunk verification failed: {shard['path']}")
+        if stream.read(1):
+            raise ValueError(f"HTTP response exceeds requested range: {shard['path']}")
+
+
 class ReleaseReader:
     """Iterate verified JSONL bytes for one rank. Save state_dict() with the trainer checkpoint."""
 
@@ -304,6 +328,7 @@ class ReleaseReader:
         manifest_sha256=None,
         snapshot_sha256=None,
         shard_source=None,
+        range_index=None,
     ):
         if type(world_size) is not int or type(rank) is not int or not 0 <= rank < world_size:
             raise ValueError("rank must be in [0, world_size)")
@@ -316,7 +341,10 @@ class ReleaseReader:
         if shard_source is not None and manifest_sha256 is None and snapshot_sha256 is None:
             raise ValueError("remote shards require an explicit release manifest digest")
         self.provenance = manifest.get("provenance", {})
+        if range_index is not None and (shard_source is None or range_index.manifest_sha256 != self.manifest_sha256):
+            raise ValueError("range index requires a shard source and matching snapshot")
         self._shard_source = shard_source
+        self._range_index = range_index
         self.rank, self.world_size = rank, world_size
         self.partition = partition
         self._shard_rows = manifest["shard_rows"]
@@ -364,7 +392,17 @@ class ReleaseReader:
             # Read storage once. Finish verification before exposing the first row.
             stop = min(shard["rows"], skip + self.num_rows - self._position)
             with tempfile.SpooledTemporaryFile(max_size=_SPOOL_LIMIT) as verified:
-                if shard["bytes"] > _SPOOL_LIMIT and (skip or stop < shard["rows"]):
+                chunks = ()
+                partial = skip or stop < shard["rows"]
+                if self._range_index is not None and partial:
+                    selected = self._range_index.overlap(shard, skip, stop)
+                    if selected[-1][0] + selected[-1][2] - selected[0][0] < shard["bytes"]:
+                        chunks = selected
+                if chunks:
+                    _copy_verified_range(self._shard_source, shard, chunks, skip, stop, verified)
+                    terminated = True
+                    skip, stop = 0, stop - skip
+                elif shard["bytes"] > _SPOOL_LIMIT and partial:
                     window = _RowSliceWriter(verified, skip, stop)
                     _read_shard(self.root, shard, copy=window, source=self._shard_source)
                     terminated = window.terminated
