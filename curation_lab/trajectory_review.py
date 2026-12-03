@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from .release import ReleaseReader, ReleaseWriter
+from .release import ReleaseReader, ReleaseWriter, _publication_lock
 from .release_diff import compare_release_samples
 from .review import _line, _reconcile_review_decisions
 
@@ -23,8 +23,8 @@ def _verified_file(bundle, manifest, name):
     return raw
 
 
-def _publish(directory, rows, provenance):
-    with ReleaseWriter(directory, 8, provenance) as writer:
+def _publish(directory, rows, provenance, *, activate=True):
+    with ReleaseWriter(directory, 8, provenance, activate=activate) as writer:
         for row in rows:
             writer.write(_line(row))
     return writer.manifest_sha256
@@ -122,12 +122,19 @@ def replay_trajectory_bundle(bundle, output):
     if any(item["verdict"] not in LABELS for item in reviews):
         raise ValueError("invalid trajectory verdict")
 
-    output.mkdir(parents=True)
+    output.mkdir(parents=True, exist_ok=True)
+    with _publication_lock(output):
+        return _replay_verified_rows(output, manifest, manifest_bytes, scored, keys, review_by_id)
+
+
+def _replay_verified_rows(output, manifest, manifest_bytes, scored, keys, review_by_id):
+    source_sha256 = manifest["inputs"]["rollouts.jsonl"]
     scores, queue = output / "scores", output / "review"
     baseline = _publish(
         scores,
         scored,
         {"purpose": "evaluation-only", "bundle_sha256": _sha(manifest_bytes), "rollouts_sha256": source_sha256},
+        activate=False,
     )
     assignments = [
         {"ordinal": ordinal, "review_id": review_by_id.get(row["id"], {}).get("review_id"), "record": row}

@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from curation_lab import trajectory_review
 from curation_lab.release import ReleaseReader, ReleaseWriter
 from curation_lab.trajectory_review import apply_trajectory_reviews, replay_trajectory_bundle, verify_trajectory_repair
 
@@ -94,3 +95,46 @@ def test_verifier_detects_valid_snapshot_with_unreviewed_row_edit(tmp_path):
     with pytest.raises(ValueError, match="repaired row 1 differs"):
         verify_trajectory_repair(scores, decisions, repaired_sha256=writer.manifest_sha256, **options)
     assert verify_trajectory_repair(scores, decisions, repaired_sha256=repaired, **options)["verified_rows"] == 2
+
+
+def test_failed_retry_keeps_repaired_scores_current(tmp_path, monkeypatch):
+    bundle, output = tmp_path / "bundle", tmp_path / "output"
+    write_bundle(bundle)
+    baseline_and_repair = replay_trajectory_bundle(bundle, output)
+    scores = output / "scores"
+    repaired = baseline_and_repair["after"]["manifest_sha256"]
+    baseline = baseline_and_repair["before"]["manifest_sha256"]
+    original_apply = trajectory_review.apply_trajectory_reviews
+
+    def stop_before_activation(*args, **kwargs):
+        with ReleaseReader(scores) as reader:
+            assert reader.manifest_sha256 == repaired
+        with ReleaseReader(scores, snapshot_sha256=baseline) as reader:
+            assert reader.manifest_sha256 == baseline
+        raise RuntimeError("injected stop before activation")
+
+    with monkeypatch.context() as attempt:
+        attempt.setattr(trajectory_review, "apply_trajectory_reviews", stop_before_activation)
+        with pytest.raises(RuntimeError, match="injected stop"):
+            replay_trajectory_bundle(bundle, output)
+    assert trajectory_review.apply_trajectory_reviews is original_apply
+    with ReleaseReader(scores) as reader:
+        assert reader.manifest_sha256 == repaired
+    assert replay_trajectory_bundle(bundle, output) == baseline_and_repair
+
+
+def test_incomplete_first_run_does_not_publish_score_pointer(tmp_path, monkeypatch):
+    bundle, output = tmp_path / "bundle", tmp_path / "output"
+    write_bundle(bundle)
+
+    def stop_before_activation(*args, **kwargs):
+        raise RuntimeError("injected stop before activation")
+
+    monkeypatch.setattr(trajectory_review, "apply_trajectory_reviews", stop_before_activation)
+    with pytest.raises(RuntimeError, match="injected stop"):
+        replay_trajectory_bundle(bundle, output)
+    assert not (output / "scores" / "manifest.json").exists()
+    with ReleaseReader(output / "review") as queue:
+        baseline = queue.provenance["baseline_sha256"]
+    with ReleaseReader(output / "scores", snapshot_sha256=baseline) as reader:
+        assert len(list(reader)) == 2

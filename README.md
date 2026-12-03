@@ -707,3 +707,16 @@ python -m bench.verify_step_review runs/step-repair --baseline BASELINE_SHA256 -
 Use the three manifest hashes from the frozen step review report. The verifier
 checked all 21 rows from the existing GSM8K repair without generating new model
 outputs or publishing a new snapshot.
+
+### Retry a trajectory repair safely
+
+Re-run the same replay command in the same output directory to retry. The
+baseline can be read by digest while the replay runs. The scores' current
+manifest is replaced only after reconciled rows are written. Replay writers
+sharing the output directory serialize publication.
+
+The [retry check](results/review-repair-retry.json) injected a stop after
+writing the retained baseline and queue for the same 20 frozen rollouts.
+The previously repaired scores remained current during the stop and after
+retry. The completed retry reproduced the report and verified all 21
+evaluation rows from the original decision set.

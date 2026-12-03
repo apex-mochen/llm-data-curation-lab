@@ -1,0 +1,12 @@
+{
+  "rollouts": 20,
+  "verified_rows": 21,
+  "source_rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+  "baseline_manifest_sha256": "1d1acf31a8a5a8d1611d56cb8e9d917185043e12d23fa866dd80bbfa649379c7",
+  "active_repaired_manifest_sha256": "d4fcb505d68f25f04e734f7c9d9ea1e60e91608a061dca6d3b8b934bd5771ada",
+  "report_sha256": "bbd21d84bc188649416ec28a875b875b87808c6ee870a4a3b4e4e1e9b114734e",
+  "current_before_failure": "d4fcb505d68f25f04e734f7c9d9ea1e60e91608a061dca6d3b8b934bd5771ada",
+  "current_during_failure": "d4fcb505d68f25f04e734f7c9d9ea1e60e91608a061dca6d3b8b934bd5771ada",
+  "current_after_successful_retry": "d4fcb505d68f25f04e734f7c9d9ea1e60e91608a061dca6d3b8b934bd5771ada",
+  "failure": "injected at the start of apply, after writing the retained baseline and queue"
+}

@@ -52,27 +52,36 @@ def _retain_previous_manifest(root, new_data):
         return
     if previous == new_data:
         return
+    _retain_manifest(root, previous)
+
+
+def _retain_manifest(root, data):
     snapshots = root / "snapshots"
     snapshots.mkdir(exist_ok=True)
-    target = snapshots / f"{hashlib.sha256(previous).hexdigest()}.json"
+    target = snapshots / f"{hashlib.sha256(data).hexdigest()}.json"
     saved = tempfile.NamedTemporaryFile(dir=snapshots, prefix=".pending-", delete=False)
     try:
         with saved:
-            saved.write(previous)
+            saved.write(data)
         os.replace(saved.name, target)
     finally:
         Path(saved.name).unlink(missing_ok=True)
 
 
 class ReleaseWriter:
-    """Write one serialized record per call. Only manifest replacement publishes a release."""
+    """Write one serialized record per call and install its verified manifest.
 
-    def __init__(self, directory, shard_rows, provenance):
+    With activate=False, the result is accessible by digest without changing
+    the current manifest pointer.
+    """
+
+    def __init__(self, directory, shard_rows, provenance, *, activate=True):
         if shard_rows <= 0:
             raise ValueError("shard_rows must be positive")
         self.root = Path(directory)
         self.shard_rows = shard_rows
         self.provenance = provenance
+        self.activate = activate
         self.stream = None
         self.shards = []
         self.corpus = hashlib.sha256()
@@ -129,13 +138,17 @@ class ReleaseWriter:
                     "shards": self.shards,
                 }
                 data = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
-                with tempfile.NamedTemporaryFile(dir=self.root, prefix=".manifest-", delete=False) as pending:
-                    self.stream = pending
-                    pending.write(data)
-                with _publication_lock(self.root):
-                    _retain_previous_manifest(self.root, data)
-                    os.replace(pending.name, self.root / "manifest.json")
-                    self.manifest_sha256 = hashlib.sha256(data).hexdigest()
+                if self.activate:
+                    with tempfile.NamedTemporaryFile(dir=self.root, prefix=".manifest-", delete=False) as pending:
+                        self.stream = pending
+                        pending.write(data)
+                    with _publication_lock(self.root):
+                        _retain_previous_manifest(self.root, data)
+                        os.replace(pending.name, self.root / "manifest.json")
+                else:
+                    with _publication_lock(self.root):
+                        _retain_manifest(self.root, data)
+                self.manifest_sha256 = hashlib.sha256(data).hexdigest()
         finally:
             if self.stream is not None:
                 self.stream.close()
