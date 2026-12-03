@@ -30,8 +30,7 @@ def _publish(directory, rows, provenance):
     return writer.manifest_sha256
 
 
-def apply_trajectory_reviews(scores, decisions, *, queue, queue_sha256, baseline_sha256):
-    """Require decisions to cite the exact assignment, then publish repaired scores."""
+def _reviewed_rows(scores, decisions, *, queue, queue_sha256, baseline_sha256):
     with ReleaseReader(queue, snapshot_sha256=queue_sha256) as reader:
         provenance = reader.provenance
         assigned_rows = reader.num_rows
@@ -61,12 +60,41 @@ def apply_trajectory_reviews(scores, decisions, *, queue, queue_sha256, baseline
                     "rubric_notes_sha256": provenance["rubric_notes_sha256"],
                 }
 
+    return rows, reconciled["counts"]
+
+
+def apply_trajectory_reviews(scores, decisions, *, queue, queue_sha256, baseline_sha256):
+    """Require decisions to cite the exact assignment, then publish repaired scores."""
+    rows, counts = _reviewed_rows(
+        scores, decisions, queue=queue, queue_sha256=queue_sha256, baseline_sha256=baseline_sha256
+    )
     after = _publish(
         scores,
         rows,
         {"purpose": "evaluation-only", "baseline_sha256": baseline_sha256, "queue_sha256": queue_sha256},
     )
-    return after, reconciled["counts"]
+    return after, counts
+
+
+def verify_trajectory_repair(scores, decisions, *, queue, queue_sha256, baseline_sha256, repaired_sha256):
+    """Check a pinned repaired release against the historical queue and decisions without publishing."""
+    if not all((queue_sha256, baseline_sha256, repaired_sha256)):
+        raise ValueError("baseline, queue and repaired snapshot digests are required")
+    rows, counts = _reviewed_rows(
+        scores, decisions, queue=queue, queue_sha256=queue_sha256, baseline_sha256=baseline_sha256
+    )
+    with ReleaseReader(scores, snapshot_sha256=repaired_sha256) as reader:
+        expected_provenance = {
+            "purpose": "evaluation-only",
+            "baseline_sha256": baseline_sha256,
+            "queue_sha256": queue_sha256,
+        }
+        if reader.provenance != expected_provenance or reader.num_rows != len(rows):
+            raise ValueError("repaired snapshot does not match the selected baseline and queue")
+        for ordinal, (actual, row) in enumerate(zip(reader, rows, strict=True)):
+            if actual != _line(row).encode("utf-8"):
+                raise ValueError(f"repaired row {ordinal} differs from the replayed decision")
+    return {"verified_rows": len(rows), "snapshot_sha256": repaired_sha256, "review_counts": counts}
 
 
 def replay_trajectory_bundle(bundle, output):

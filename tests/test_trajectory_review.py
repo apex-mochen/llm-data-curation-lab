@@ -3,7 +3,8 @@ import json
 
 import pytest
 
-from curation_lab.trajectory_review import apply_trajectory_reviews, replay_trajectory_bundle
+from curation_lab.release import ReleaseReader, ReleaseWriter
+from curation_lab.trajectory_review import apply_trajectory_reviews, replay_trajectory_bundle, verify_trajectory_repair
 
 
 def write_bundle(path):
@@ -69,3 +70,27 @@ def test_bundle_rejects_changed_payload_before_publish(tmp_path):
     with pytest.raises(ValueError, match="bundle hash mismatch"):
         replay_trajectory_bundle(bundle, tmp_path / "output")
     assert not (tmp_path / "output").exists()
+
+
+def test_verifier_detects_valid_snapshot_with_unreviewed_row_edit(tmp_path):
+    bundle, output = tmp_path / "bundle", tmp_path / "output"
+    write_bundle(bundle)
+    report = replay_trajectory_bundle(bundle, output)
+    scores = output / "scores"
+    repaired = report["after"]["manifest_sha256"]
+    options = {
+        "queue": output / "review",
+        "queue_sha256": report["after"]["provenance"]["queue_sha256"],
+        "baseline_sha256": report["before"]["manifest_sha256"],
+    }
+    decisions = json.loads((output / "bound-decisions.json").read_text(encoding="utf8"))
+    assert verify_trajectory_repair(scores, decisions, repaired_sha256=repaired, **options)["verified_rows"] == 2
+    with ReleaseReader(scores, snapshot_sha256=repaired) as reader:
+        rows = list(reader)
+        provenance = reader.provenance
+    with ReleaseWriter(scores, 8, provenance) as writer:
+        writer.write(rows[0].decode())
+        writer.write(rows[1].decode().replace('"model_output":"b"', '"model_output":"edited"'))
+    with pytest.raises(ValueError, match="repaired row 1 differs"):
+        verify_trajectory_repair(scores, decisions, repaired_sha256=writer.manifest_sha256, **options)
+    assert verify_trajectory_repair(scores, decisions, repaired_sha256=repaired, **options)["verified_rows"] == 2

@@ -691,3 +691,19 @@ reports and snapshot digests.
 This is an evaluation-only replay. The 3/5 baseline agreement and 5/5 agreement
 after applying the same five labels verify that the repair took effect. They
 do not measure generalization or independent reviewer agreement.
+
+### Verify a historical repair without republishing
+
+The verifier independently reconstructs the expected scored rows from a pinned
+baseline, the review queue and bound decisions. It checks the repaired
+manifest's links and compares every published row byte for byte. A validly
+hashed replacement still fails if it changes a record that the decisions
+did not authorize.
+
+~~~bash
+python -m bench.verify_step_review runs/step-repair --baseline BASELINE_SHA256 --queue QUEUE_SHA256 --repaired REPAIRED_SHA256
+~~~
+
+Use the three manifest hashes from the frozen step review report. The verifier
+checked all 21 rows from the existing GSM8K repair without generating new model
+outputs or publishing a new snapshot.
