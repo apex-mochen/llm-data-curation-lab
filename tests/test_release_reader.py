@@ -8,7 +8,7 @@ from itertools import islice
 import pytest
 
 from curation_lab import release
-from curation_lab.release import ReleaseReader, ReleaseWriter, trace_release_sample
+from curation_lab.release import ReleaseReader, ReleaseWriter, trace_release_sample, trace_release_samples
 
 
 def publish(path, n, shard_rows=3, version=0):
@@ -274,3 +274,51 @@ def test_trace_verifies_shards_past_the_matching_row(tmp_path):
     corrupted.write_bytes(b"corrupt\n")
     with pytest.raises(ValueError, match="verification"):
         trace_release_sample(tmp_path, 0)
+
+
+def test_batch_trace_preserves_typed_query_order_and_reads_each_shard_once(tmp_path, monkeypatch, capsys):
+    from curation_lab.cli import main
+
+    for version in range(2):
+        with ReleaseWriter(tmp_path, 2, {"version": version}) as writer:
+            for key in (True, 1, "1", "other"):
+                writer.write(json.dumps({"key": key, "revision": version}) + "\n")
+        if version == 0:
+            old = hashlib.sha256((tmp_path / "manifest.json").read_bytes()).hexdigest()
+    current = hashlib.sha256((tmp_path / "manifest.json").read_bytes()).hexdigest()
+    ids = ["1", "absent", 1]
+    ids_file = tmp_path / "ids.json"
+    ids_file.write_text(json.dumps(ids))
+    expected = [trace_release_sample(tmp_path, key, id_key="key", snapshots=[old, current]) for key in ids]
+    read = release._read_shard
+    calls = []
+
+    def counted_read(*args, **kwargs):
+        calls.append(1)
+        return read(*args, **kwargs)
+
+    monkeypatch.setattr(release, "_read_shard", counted_read)
+    args = [
+        "trace",
+        "--release",
+        str(tmp_path),
+        "--ids-file",
+        str(ids_file),
+        "--id-key",
+        "key",
+        "--snapshot-sha256",
+        old,
+        "--snapshot-sha256",
+        current,
+    ]
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out) == {"samples": expected}
+    assert len(calls) == 4
+    assert expected[1]["history"][0]["match"] is None
+    assert expected[2]["history"][0]["match"]["row"] == 1
+
+
+@pytest.mark.parametrize("ids", [[], [True], ["x", "x"], [""]])
+def test_batch_trace_rejects_invalid_requests(tmp_path, ids):
+    with pytest.raises(ValueError):
+        trace_release_samples(tmp_path, ids)

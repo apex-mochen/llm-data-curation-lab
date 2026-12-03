@@ -630,3 +630,22 @@ action. The two publications contain the same sample ID, text, source revision
 and original row. The review metadata moves from pending to reviewed, and the
 published row digest changes. The generated trace.json shows both releases
 side by side. The review status change is scripted.
+
+### Batch review lookups
+
+Pass --ids-file with a JSON array of stable string or integer IDs to trace
+multiple review items. Each verified snapshot is scanned once. Output preserves
+ID and snapshot order and contains the same row, digest, provenance and absence
+information as individual lookups.
+
+~~~bash
+python -m curation_lab.cli trace --release runs/release --ids-file review-ids.json
+python -m bench.bench_batch_release_trace ../stem-data-lab/runs/gsm8k/train-actions.jsonl runs/trace-bench
+~~~
+
+The [benchmark](results/batch-release-trace.json) published 7,473 GSM8K training
+rows in each of two immutable snapshots. Over five alternating local runs,
+8 lookups took a median 0.506 s individually and 0.065 s in one batch (7.79x).
+32 lookups took 1.969 s and 0.061 s (32.36x). One lookup took about 0.061 s
+in either mode. Every benchmark result matched repeated single-ID lookups.
+These timings cover verified local filesystem snapshots.

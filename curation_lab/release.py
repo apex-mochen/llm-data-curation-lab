@@ -361,20 +361,38 @@ class ReleaseReader:
 
 def trace_release_sample(directory, sample_id, *, id_key="id", snapshots=()):
     """Find the exact published row for a stable sample ID in each verified snapshot."""
-    if type(sample_id) not in (str, int) or sample_id == "":
-        raise ValueError("sample ID must be a nonempty string or an integer")
+    return trace_release_samples(directory, [sample_id], id_key=id_key, snapshots=snapshots)[0]
 
-    history = []
+
+def trace_release_samples(directory, sample_ids, *, id_key="id", snapshots=()):
+    """Find multiple samples in caller order with one verified scan per snapshot."""
+    histories = {}
+    for sample_id in sample_ids:
+        if type(sample_id) not in (str, int) or sample_id == "":
+            raise ValueError("sample ID must be a nonempty string or an integer")
+        if sample_id in histories:
+            raise ValueError("sample IDs must be unique")
+        histories[sample_id] = []
+    if not histories:
+        raise ValueError("provide at least one sample ID")
+
     for snapshot in snapshots or (None,):
         with ReleaseReader(directory, snapshot_sha256=snapshot) as reader:
-            match = None
+            matches = {}
             for ordinal, line in enumerate(reader):
                 row = json.loads(line)
                 row_id = row.get(id_key)
-                if type(row_id) is not type(sample_id) or row_id != sample_id:
+                if type(row_id) not in (str, int) or row_id not in histories:
                     continue
-                if match is not None:
+                if row_id in matches:
                     raise ValueError(f"duplicate sample ID in snapshot {reader.manifest_sha256}")
-                match = {"row": ordinal, "row_sha256": hashlib.sha256(line).hexdigest(), "record": row}
-            history.append({"manifest_sha256": reader.manifest_sha256, "provenance": reader.provenance, "match": match})
-    return {"id_key": id_key, "sample_id": sample_id, "history": history}
+                matches[row_id] = {"row": ordinal, "row_sha256": hashlib.sha256(line).hexdigest(), "record": row}
+            for sample_id, history in histories.items():
+                history.append(
+                    {
+                        "manifest_sha256": reader.manifest_sha256,
+                        "provenance": reader.provenance,
+                        "match": matches.get(sample_id),
+                    }
+                )
+    return [{"id_key": id_key, "sample_id": sample_id, "history": history} for sample_id, history in histories.items()]
