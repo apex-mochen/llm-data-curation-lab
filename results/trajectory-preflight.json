@@ -1,0 +1,44 @@
+{
+  "stem_commit": "53b5876c891a8784029372f9e5d1121855b4f22c",
+  "source_verification": {
+    "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+    "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+    "verified_rollouts": 20,
+    "verified_steps": 21
+  },
+  "baseline_sha256": "1d1acf31a8a5a8d1611d56cb8e9d917185043e12d23fa866dd80bbfa649379c7",
+  "repaired_sha256": "327e0749ae859a73498806b8f63ef6fdfbff138ea5f43397d9a9bb98d3cda942",
+  "assignment_sha256": "c624685c4e0943ef00898d435e0eeee8b44e3c60a2f14f498fc8a81b66ccbbbd",
+  "review_counts": {
+    "helpful": 2,
+    "unhelpful": 3,
+    "uncertain": 0,
+    "pending": 16
+  },
+  "corrected_step_ids": [
+    "gsm8k-test:1265:turn:3",
+    "gsm8k-test:866:turn:4"
+  ],
+  "portable_verified_rows": 21,
+  "decisions_by_baseline_reason": {
+    "new_action": {
+      "pending": 10,
+      "label_corrected": 2,
+      "confirmed": 2
+    },
+    "repeated_action": {
+      "pending": 6,
+      "confirmed": 1
+    }
+  },
+  "fresh_verified_runs": 2,
+  "legacy_and_verified_snapshot_digests_equal": true,
+  "invalid_input_cases": [
+    "changed_dataset_bytes",
+    "rehashed_model_text",
+    "rehashed_effective_label",
+    "wrong_rollout_count"
+  ],
+  "first_publication_blocked_for_all_invalid_inputs": true,
+  "existing_release_files_identical_after_all_invalid_inputs": true
+}

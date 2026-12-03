@@ -347,8 +347,8 @@ def compare_step_reviews(release, left, right):
     }
 
 
-def replay_trajectory_bundle(bundle, output):
-    """Publish baseline and repair from one verified STEM export and report the diff."""
+def replay_trajectory_bundle(bundle, output, *, source_files=None):
+    """Check the STEM export and optional original sources before publishing a repair."""
     bundle, output = Path(bundle), Path(output)
     manifest_bytes = (bundle / "manifest.json").read_bytes()
     manifest = json.loads(manifest_bytes)
@@ -362,6 +362,9 @@ def replay_trajectory_bundle(bundle, output):
         row["source"]["split"] != "test" or row["source"]["rollouts_sha256"] != source_sha256 for row in scored
     ):
         raise ValueError("invalid evaluation step identity or source snapshot")
+    if any(row["effective_label"] != row["baseline_label"] or "review" in row for row in scored):
+        raise ValueError("frozen steps must carry their original baseline labels")
+
     review_by_id = {item["id"]: item for item in reviews}
     if (
         len(review_by_id) != len(reviews)
@@ -372,12 +375,20 @@ def replay_trajectory_bundle(bundle, output):
     if any(item["verdict"] not in LABELS for item in reviews):
         raise ValueError("invalid trajectory verdict")
 
+    source_verification = None
+    if source_files is not None:
+        source_verification = verify_gsm8k_trajectory_sources(scored, *source_files)
+        if source_verification["verified_rollouts"] != manifest["rollouts"]:
+            raise ValueError("bundle rollout count differs from the original rollout file")
+
     output.mkdir(parents=True, exist_ok=True)
     with _publication_lock(output):
-        return _replay_verified_rows(output, manifest, manifest_bytes, scored, keys, review_by_id)
+        return _replay_verified_rows(
+            output, manifest, manifest_bytes, scored, keys, review_by_id, source_verification=source_verification
+        )
 
 
-def _replay_verified_rows(output, manifest, manifest_bytes, scored, keys, review_by_id):
+def _replay_verified_rows(output, manifest, manifest_bytes, scored, keys, review_by_id, *, source_verification):
     source_sha256 = manifest["inputs"]["rollouts.jsonl"]
     scores, queue = output / "scores", output / "review"
     baseline = _publish(
@@ -415,6 +426,8 @@ def _replay_verified_rows(output, manifest, manifest_bytes, scored, keys, review
     )
     report = compare_release_samples(scores, keys, before_sha256=baseline, after_sha256=after)
     report["rollouts"] = manifest["rollouts"]
+    if source_verification is not None:
+        report["source_verification"] = source_verification
     report["review_counts"] = counts
     report["baseline_agreement"] = report["repaired_agreement"] = 0
     report["label_changes"] = []

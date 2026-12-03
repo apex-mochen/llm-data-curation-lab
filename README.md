@@ -784,6 +784,33 @@ Line endings in rollout JSONL are normalized as in the STEM exporter.
 [Results for both archived repairs](results/trajectory-source-verification.json)
 verify the same 20 original rollouts and 21 calculator steps.
 
+### Check original sources before publishing a repair
+
+Export the public frozen rollout with
+[STEM Data Lab at 53b5876](https://github.com/apex-mochen/stem-data-lab/tree/53b5876c891a8784029372f9e5d1121855b4f22c)
+and download the original GSM8K test JSONL linked above. Save it as
+`test.jsonl`. Run these commands from the curation checkout.
+
+~~~bash
+python ../stem-data-lab/export_step_review.py ../stem-data-lab/results/gsm8k-tool-rollouts runs/frozen-review
+python -m bench.replay_step_review runs/frozen-review runs/checked-repair --source-dataset test.jsonl --source-rollouts ../stem-data-lab/results/gsm8k-tool-rollouts/rollouts.jsonl
+~~~
+
+When both source options are present, replay validates the input hashes and
+every calculator step before writing the baseline, assignment, or repaired
+snapshot. A frozen bundle must start with its original heuristic labels.
+The CLI prints the digests used by the export and verify commands above.
+
+In the [recorded comparison](results/trajectory-preflight.json), two fresh
+checked runs reproduced the existing baseline and repair digests for all 20
+rollouts and 21 steps. The five archived Codex decisions corrected two labels
+and left 16 steps pending. The portable export re-verified all 21 steps against
+the original files. Four invalid inputs were rejected in both a fresh directory
+and one with an existing verified repair. They included changed dataset bytes,
+rewritten model text with a matching bundle hash, a pre-applied baseline label
+change, and a wrong rollout count. Every existing release file was unchanged
+after the rejected attempts.
+
 ### Import labels from a separate review pass
 
 Use the STEM blind packet and its frozen assignment digest. The label file
