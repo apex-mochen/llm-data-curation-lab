@@ -1,0 +1,34 @@
+[
+  {
+    "verified_rows": 21,
+    "snapshot_sha256": "327e0749ae859a73498806b8f63ef6fdfbff138ea5f43397d9a9bb98d3cda942",
+    "review_counts": {
+      "helpful": 2,
+      "unhelpful": 3,
+      "uncertain": 0,
+      "pending": 16
+    },
+    "source_verification": {
+      "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+      "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+      "verified_rollouts": 20,
+      "verified_steps": 21
+    }
+  },
+  {
+    "verified_rows": 21,
+    "snapshot_sha256": "0199295b48d705770abe8c6956c52ebd51a9f7a7d1c1e6a4b1b3ff8a44f17d13",
+    "review_counts": {
+      "helpful": 2,
+      "unhelpful": 0,
+      "uncertain": 0,
+      "pending": 19
+    },
+    "source_verification": {
+      "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+      "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+      "verified_rollouts": 20,
+      "verified_steps": 21
+    }
+  }
+]

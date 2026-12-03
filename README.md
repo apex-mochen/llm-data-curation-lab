@@ -766,3 +766,20 @@ The [archived GSM8K audit](results/trajectory-review-drilldown.json) verified
 all 21 steps and found two corrections under the original new-action rule.
 The original five decisions were made by Codex. This example shows where
 the reviewer disagreed with the heuristic on those cases.
+
+### Verify against the original model rollout and dataset
+
+Pass the original [GSM8K test JSONL](https://github.com/openai/grade-school-math/blob/3101c7d5072418e28b9008a6636bde82a006892c/grade_school_math/data/test.jsonl)
+and the frozen STEM run to verify the lineage beyond the portable archive.
+
+~~~bash
+python -m bench.verify_step_review runs/portable-repair --baseline BASELINE_SHA256 --queue QUEUE_SHA256 --repaired REPAIRED_SHA256 --source-dataset test.jsonl --source-rollouts runs/gsm8k/rollouts.jsonl
+~~~
+
+The verifier checks both input digests, the cited source questions, and all
+calculator steps in their original order. Each repaired step must retain
+the original action, observation, model text, and baseline scoring fields.
+Line endings in rollout JSONL are normalized as in the STEM exporter.
+
+[Results for both archived repairs](results/trajectory-source-verification.json)
+verify the same 20 original rollouts and 21 calculator steps.

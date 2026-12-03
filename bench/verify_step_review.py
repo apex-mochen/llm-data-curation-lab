@@ -19,7 +19,12 @@ if __name__ == "__main__":
         "--diagnostics", action="store_true", help="group review outcomes by the original scoring reason"
     )
     parser.add_argument("--case-id", action="append", help="show the ordered steps and lineage for a case")
+    parser.add_argument("--source-dataset", type=Path, help="original GSM8K test JSONL")
+    parser.add_argument("--source-rollouts", type=Path, help="original STEM rollout JSONL")
     args = parser.parse_args()
+    if bool(args.source_dataset) != bool(args.source_rollouts):
+        parser.error("--source-dataset and --source-rollouts must be provided together")
+    source_files = (args.source_dataset, args.source_rollouts) if args.source_dataset else None
     score_root = args.release / "scores"
     decisions_path = args.decisions
     if decisions_path is None:
@@ -35,5 +40,6 @@ if __name__ == "__main__":
         baseline_sha256=args.baseline,
         repaired_sha256=args.repaired,
         case_ids=(args.case_id or []) if args.diagnostics or args.case_id else None,
+        source_files=source_files,
     )
     print(json.dumps(result, indent=2))

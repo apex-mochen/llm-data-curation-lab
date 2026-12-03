@@ -11,6 +11,7 @@ from pathlib import Path
 from .release import ReleaseReader, ReleaseWriter, _publication_lock
 from .release_diff import compare_release_samples
 from .review import _line, _reconcile_review_decisions
+from .trajectory_sources import verify_gsm8k_trajectory_sources
 
 PURPOSE = "trajectory-evaluation-review-v1"
 LABELS = ("helpful", "unhelpful", "uncertain")
@@ -151,7 +152,15 @@ def _review_diagnostics(rows, decisions, case_ids):
 
 
 def verify_trajectory_repair(
-    scores, decisions=None, *, queue, queue_sha256, baseline_sha256, repaired_sha256, case_ids=None
+    scores,
+    decisions=None,
+    *,
+    queue,
+    queue_sha256,
+    baseline_sha256,
+    repaired_sha256,
+    case_ids=None,
+    source_files=None,
 ):
     """Verify the repaired snapshot with its pinned decisions or a legacy external ledger."""
     if not all((queue_sha256, baseline_sha256, repaired_sha256)):
@@ -194,6 +203,8 @@ def verify_trajectory_repair(
         "snapshot_sha256": repaired_sha256,
         "review_counts": reconciled["counts"],
     }
+    if source_files is not None:
+        result["source_verification"] = verify_gsm8k_trajectory_sources(rows, *source_files)
     if case_ids is not None:
         result["diagnostics"] = _review_diagnostics(rows, reconciled["decisions"], case_ids)
     return result
