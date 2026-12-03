@@ -138,3 +138,53 @@ def test_incomplete_first_run_does_not_publish_score_pointer(tmp_path, monkeypat
         baseline = queue.provenance["baseline_sha256"]
     with ReleaseReader(output / "scores", snapshot_sha256=baseline) as reader:
         assert len(list(reader)) == 2
+
+
+def test_historical_repairs_resolve_their_own_ledger(tmp_path):
+    bundle, output = tmp_path / "bundle", tmp_path / "output"
+    write_bundle(bundle)
+    report = replay_trajectory_bundle(bundle, output)
+    scores = output / "scores"
+    baseline = report["before"]["manifest_sha256"]
+    first = report["after"]["manifest_sha256"]
+    queue_sha256 = report["after"]["provenance"]["queue_sha256"]
+    options = {"queue": output / "review", "queue_sha256": queue_sha256, "baseline_sha256": baseline}
+
+    decision_file = output / "bound-decisions.json"
+    decisions = json.loads(decision_file.read_text(encoding="utf8"))
+    changed = [{**decisions[0], "verdict": "uncertain"}]
+    second, _ = apply_trajectory_reviews(scores, changed, **options)
+    decision_file.unlink()
+    assert second != first
+    assert verify_trajectory_repair(scores, repaired_sha256=first, **options)["review_counts"]["unhelpful"] == 1
+    assert verify_trajectory_repair(scores, repaired_sha256=second, **options)["review_counts"]["uncertain"] == 1
+    with pytest.raises(ValueError, match="differ from the ledger"):
+        verify_trajectory_repair(scores, changed, repaired_sha256=first, **options)
+    ledger_sha = report["after"]["provenance"]["decisions_sha256"]
+    (scores / "decisions" / f"{ledger_sha}.json").write_bytes(b"[]")
+    with pytest.raises(ValueError, match="ledger failed SHA-256"):
+        verify_trajectory_repair(scores, repaired_sha256=first, **options)
+
+
+def test_legacy_repaired_snapshots_accept_explicit_ledger(tmp_path):
+    bundle, output = tmp_path / "bundle", tmp_path / "output"
+    write_bundle(bundle)
+    report = replay_trajectory_bundle(bundle, output)
+    scores = output / "scores"
+    with ReleaseReader(scores, snapshot_sha256=report["after"]["manifest_sha256"]) as current:
+        rows = list(current)
+        provenance = dict(current.provenance)
+    del provenance["decisions_sha256"]
+    with ReleaseWriter(scores, 8, provenance) as writer:
+        for row in rows:
+            writer.write(row.decode("utf8"))
+    options = {
+        "queue": output / "review",
+        "queue_sha256": provenance["queue_sha256"],
+        "baseline_sha256": provenance["baseline_sha256"],
+        "repaired_sha256": writer.manifest_sha256,
+    }
+    with pytest.raises(ValueError, match="legacy repairs require an explicit decision ledger"):
+        verify_trajectory_repair(scores, **options)
+    decisions = json.loads((output / "bound-decisions.json").read_text(encoding="utf8"))
+    assert verify_trajectory_repair(scores, decisions, **options)["verified_rows"] == 2

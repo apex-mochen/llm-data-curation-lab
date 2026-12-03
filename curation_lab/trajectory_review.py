@@ -2,6 +2,9 @@
 
 import hashlib
 import json
+import os
+import re
+import tempfile
 from pathlib import Path
 
 from .release import ReleaseReader, ReleaseWriter, _publication_lock
@@ -60,41 +63,97 @@ def _reviewed_rows(scores, decisions, *, queue, queue_sha256, baseline_sha256):
                     "rubric_notes_sha256": provenance["rubric_notes_sha256"],
                 }
 
-    return rows, reconciled["counts"]
+    return rows, reconciled
+
+
+def _decision_data(reconciled):
+    decisions = [
+        {"snapshot_sha256": reconciled["snapshot_sha256"], **decision}
+        for decision in reconciled["decisions"]
+        if decision["verdict"] is not None
+    ]
+    return _line(decisions).encode("utf8")
+
+
+def _store_decision_ledger(scores, data):
+    digest = _sha(data)
+    directory = Path(scores) / "decisions"
+    directory.mkdir(exist_ok=True)
+    destination = directory / f"{digest}.json"
+    with _publication_lock(directory):
+        if destination.exists() and destination.read_bytes() == data:
+            return digest
+        pending = tempfile.NamedTemporaryFile(dir=directory, prefix=".pending-", delete=False)
+        try:
+            with pending:
+                pending.write(data)
+            os.replace(pending.name, destination)
+        finally:
+            Path(pending.name).unlink(missing_ok=True)
+    return digest
 
 
 def apply_trajectory_reviews(scores, decisions, *, queue, queue_sha256, baseline_sha256):
     """Require decisions to cite the exact assignment, then publish repaired scores."""
-    rows, counts = _reviewed_rows(
+    rows, reconciled = _reviewed_rows(
         scores, decisions, queue=queue, queue_sha256=queue_sha256, baseline_sha256=baseline_sha256
     )
+    decisions_sha256 = _store_decision_ledger(scores, _decision_data(reconciled))
     after = _publish(
         scores,
         rows,
-        {"purpose": "evaluation-only", "baseline_sha256": baseline_sha256, "queue_sha256": queue_sha256},
+        {
+            "purpose": "evaluation-only",
+            "baseline_sha256": baseline_sha256,
+            "queue_sha256": queue_sha256,
+            "decisions_sha256": decisions_sha256,
+        },
     )
-    return after, counts
+    return after, reconciled["counts"]
 
 
-def verify_trajectory_repair(scores, decisions, *, queue, queue_sha256, baseline_sha256, repaired_sha256):
-    """Check a pinned repaired release against the historical queue and decisions without publishing."""
+def verify_trajectory_repair(scores, decisions=None, *, queue, queue_sha256, baseline_sha256, repaired_sha256):
+    """Verify the repaired snapshot with its pinned decisions or a legacy external ledger."""
     if not all((queue_sha256, baseline_sha256, repaired_sha256)):
         raise ValueError("baseline, queue and repaired snapshot digests are required")
-    rows, counts = _reviewed_rows(
-        scores, decisions, queue=queue, queue_sha256=queue_sha256, baseline_sha256=baseline_sha256
-    )
     with ReleaseReader(scores, snapshot_sha256=repaired_sha256) as reader:
         expected_provenance = {
             "purpose": "evaluation-only",
             "baseline_sha256": baseline_sha256,
             "queue_sha256": queue_sha256,
         }
-        if reader.provenance != expected_provenance or reader.num_rows != len(rows):
+        ledger_digest = reader.provenance.get("decisions_sha256")
+        if "decisions_sha256" in reader.provenance:
+            if not isinstance(ledger_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", ledger_digest):
+                raise ValueError("invalid decision ledger digest")
+            expected_provenance["decisions_sha256"] = ledger_digest
+        if reader.provenance != expected_provenance:
+            raise ValueError("repaired snapshot does not match the selected baseline and queue")
+
+        if ledger_digest is not None:
+            stored = (Path(scores) / "decisions" / f"{ledger_digest}.json").read_bytes()
+            if _sha(stored) != ledger_digest:
+                raise ValueError("stored decision ledger failed SHA-256 verification")
+            if decisions is None:
+                decisions = json.loads(stored)
+        elif decisions is None:
+            raise ValueError("legacy repairs require an explicit decision ledger")
+
+        rows, reconciled = _reviewed_rows(
+            scores, decisions, queue=queue, queue_sha256=queue_sha256, baseline_sha256=baseline_sha256
+        )
+        if ledger_digest is not None and _sha(_decision_data(reconciled)) != ledger_digest:
+            raise ValueError("decisions differ from the ledger pinned by the repaired snapshot")
+        if reader.num_rows != len(rows):
             raise ValueError("repaired snapshot does not match the selected baseline and queue")
         for ordinal, (actual, row) in enumerate(zip(reader, rows, strict=True)):
-            if actual != _line(row).encode("utf-8"):
+            if actual != _line(row).encode("utf8"):
                 raise ValueError(f"repaired row {ordinal} differs from the replayed decision")
-    return {"verified_rows": len(rows), "snapshot_sha256": repaired_sha256, "review_counts": counts}
+    return {
+        "verified_rows": len(rows),
+        "snapshot_sha256": repaired_sha256,
+        "review_counts": reconciled["counts"],
+    }
 
 
 def replay_trajectory_bundle(bundle, output):

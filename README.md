@@ -720,3 +720,17 @@ writing the retained baseline and queue for the same 20 frozen rollouts.
 The previously repaired scores remained current during the stop and after
 retry. The completed retry reproduced the report and verified all 21
 evaluation rows from the original decision set.
+
+### Resolve decisions from an older repaired snapshot
+
+New repaired manifests pin an immutable decision ledger before becoming
+current. The verification command above reads that ledger from the selected
+snapshot, so it can verify older repairs even when the current score release
+has different decisions. For pre-ledger snapshots, pass an explicit
+--decisions path to the original bound-decisions.json file.
+
+On the [frozen GSM8K replay](results/review-decision-ledger.json), the same
+21 steps were published with five decisions and again with only two decisions
+as a delivery test. With the convenience file unavailable, both snapshots
+resolved their respective ledgers and verified all rows. Reordering and
+redelivering the same decisions produced the same newer snapshot.
