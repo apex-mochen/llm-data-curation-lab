@@ -1,0 +1,52 @@
+{
+  "trials_sha256": "54185b69007c9c023b5d06915c4180daec064c1f99ea52987d137271747eebfd",
+  "real_trial_rows": 34,
+  "simulated_packets": 3,
+  "independent_verdicts": 0,
+  "previous_verdicts_dropped_in_replacement_mode": 3,
+  "updated_ordinals": [
+    0,
+    5,
+    7,
+    17,
+    19,
+    24,
+    29,
+    33
+  ],
+  "rounds": [
+    {
+      "start_order": [
+        1,
+        2
+      ],
+      "accepted_packet": 1,
+      "retried_packet": 2,
+      "first_repair_sha256": "a809db8caa6b02558c65a48063e1f2600fbdfa5cf36500ae4061a785c220874b",
+      "intermediate_sha256": "0f8d82a5c6d1c72998139199cdd06c5d28c46b051aae34aea147329c1ec98783",
+      "final_sha256": "8eff33fdf96becda1a4feb9ba1c5473d4d5788ed5ce9befbaed12d3be823c44c",
+      "stale_publication_rejected": true
+    },
+    {
+      "start_order": [
+        2,
+        1
+      ],
+      "accepted_packet": 2,
+      "retried_packet": 1,
+      "first_repair_sha256": "a809db8caa6b02558c65a48063e1f2600fbdfa5cf36500ae4061a785c220874b",
+      "intermediate_sha256": "7f46c462357cfc673a54b2cfbb248db851ea87cae71cdc95386e9abe9845a84d",
+      "final_sha256": "8eff33fdf96becda1a4feb9ba1c5473d4d5788ed5ce9befbaed12d3be823c44c",
+      "stale_publication_rejected": true
+    }
+  ],
+  "baseline_sha256": "bb113a92504eb9b3c5fbd0924e8768254331075c4c2e12c47772f0f8eb86249d",
+  "queue_sha256": "a06b20ee0bdd56932625c4b2bb359809c2db1c169eaf2f269907ac92c9e7eccf",
+  "repaired_sha256": "8eff33fdf96becda1a4feb9ba1c5473d4d5788ed5ce9befbaed12d3be823c44c",
+  "review_counts": {
+    "helpful": 4,
+    "unhelpful": 2,
+    "uncertain": 2,
+    "pending": 26
+  }
+}

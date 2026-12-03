@@ -1,0 +1,29 @@
+{
+  "trials_sha256": "54185b69007c9c023b5d06915c4180daec064c1f99ea52987d137271747eebfd",
+  "blank_packet_sha256": "4cb08f73f387843ce6510b4f28c397b3963829d7d732fae837ebf8226545dce3",
+  "simulated_packets": 3,
+  "real_independent_verdicts": 0,
+  "same_version_after_reordering_and_duplicate_delivery": 3,
+  "verified_rows": 34,
+  "changed_ordinals": [
+    0,
+    5,
+    7,
+    17,
+    19,
+    24,
+    29,
+    33
+  ],
+  "unchanged_rows": 26,
+  "rejected_conflict_and_material_change_without_new_ledger": 2,
+  "baseline_sha256": "bb113a92504eb9b3c5fbd0924e8768254331075c4c2e12c47772f0f8eb86249d",
+  "queue_sha256": "a06b20ee0bdd56932625c4b2bb359809c2db1c169eaf2f269907ac92c9e7eccf",
+  "repaired_sha256": "8eff33fdf96becda1a4feb9ba1c5473d4d5788ed5ce9befbaed12d3be823c44c",
+  "review_counts": {
+    "helpful": 4,
+    "unhelpful": 2,
+    "uncertain": 2,
+    "pending": 26
+  }
+}

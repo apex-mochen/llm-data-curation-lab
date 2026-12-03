@@ -13,6 +13,28 @@ def invoke(source, destination, *args):
     return main(["run", "--input", str(source), "--output", str(destination), "--min-chars", "1", *args])
 
 
+def test_conditional_activation_accepts_only_one_concurrent_writer(tmp_path):
+    with ReleaseWriter(tmp_path, 1, {}) as initial:
+        initial.write('{"id":0}\n')
+    ready = Barrier(2, timeout=5)
+
+    def publish(index):
+        try:
+            with ReleaseWriter(tmp_path, 1, {}, allowed_current_sha256s=(initial.manifest_sha256,)) as writer:
+                writer.write(json.dumps({"id": index}) + "\n")
+                ready.wait()
+        except ValueError as error:
+            assert "current release changed" in str(error)
+            return None
+        return writer.manifest_sha256
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(publish, (1, 2)))
+    (winner,) = [digest for digest in results if digest is not None]
+    assert hashlib.sha256((tmp_path / "manifest.json").read_bytes()).hexdigest() == winner
+    assert verify_release(tmp_path, snapshot_sha256=initial.manifest_sha256)["rows"] == 1
+
+
 def test_shards_match_plain_pipeline_and_track_reference(tmp_path):
     source, reference = tmp_path / "in", tmp_path / "ref"
     old, release = tmp_path / "old", tmp_path / "release"

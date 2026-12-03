@@ -601,3 +601,248 @@ Raw file: `bench/compare_results.jsonl`.
 2. Add checkpoint/resume and shard-level parallelism; measure the scaling curve.
 3. Add a token-count stage and a data-mixing sampler.
 4. Publish charts and a short design note in the README.
+
+## Trace a sample through release history
+
+The trace command accepts a string ID (or an integer via --integer-id) and
+defaults to the current release. Supply repeated --snapshot-sha256 flags to
+compare retained releases in the specified order.
+
+~~~bash
+python -m curation_lab.cli trace --release runs/release --id sample-001
+~~~
+
+Each result includes the release manifest digest and publication provenance.
+A matched row includes its zero-based position, hash of the exact published
+JSONL bytes, and record. A null match indicates an absent ID. The reader
+verifies every shard while streaming it. Duplicate matches stop the trace.
+Runtime scales with the size of the selected snapshots.
+
+The end-to-end demo takes the train-actions JSONL produced by STEM Data Lab's
+trajectory_audit.py. Run it from this repository with a new output directory.
+
+~~~bash
+python -m bench.demo_trajectory_lineage ../stem-data-lab/runs/gsm8k/train-actions.jsonl runs/trajectory-lineage
+~~~
+
+In the demo, original GSM8K training row 67 has a repeated verified calculator
+action. The two publications contain the same sample ID, text, source revision
+and original row. The review metadata moves from pending to reviewed, and the
+published row digest changes. The generated trace.json shows both releases
+side by side. The review status change is scripted.
+
+### Batch review lookups
+
+Pass --ids-file with a JSON array of stable string or integer IDs to trace
+multiple review items. Each verified snapshot is scanned once. Output preserves
+ID and snapshot order and contains the same row, digest, provenance and absence
+information as individual lookups.
+
+~~~bash
+python -m curation_lab.cli trace --release runs/release --ids-file review-ids.json
+python -m bench.bench_batch_release_trace ../stem-data-lab/runs/gsm8k/train-actions.jsonl runs/trace-bench
+~~~
+
+The [benchmark](results/batch-release-trace.json) published 7,473 GSM8K training
+rows in each of two immutable snapshots. Over five alternating local runs,
+8 lookups took a median 0.506 s individually and 0.065 s in one batch (7.79x).
+32 lookups took 1.969 s and 0.061 s (32.36x). One lookup took about 0.061 s
+in either mode. Every benchmark result matched repeated single-ID lookups.
+These timings cover verified local filesystem snapshots.
+
+### Review what changed between releases
+
+Run trace-diff for a review queue to compare two manifest digests explicitly.
+It reports added, removed, absent, modified, or unchanged records. A separate
+moved flag records ordinal changes. Modification means the exact published
+JSONL row bytes differ. Each side includes the original row, its hash and the
+release's publication provenance.
+
+~~~bash
+python -m curation_lab.cli trace-diff --release runs/release --ids-file review-ids.json --before OLD_SHA256 --after NEW_SHA256
+~~~
+
+The [GSM8K release comparison](results/release-review-diff.json) uses the two
+7,473-row snapshots in the batch trace benchmark. The selected IDs show one
+revision with a review status change, one unchanged published row, and one
+ID absent from both versions. The benchmark is reproduced with the same
+downloaded training split and the deterministic initial audit. Sample IDs
+for this comparison can be read from the result's changes array.
+
+### Repair frozen evaluation labels from a trajectory review
+
+Use STEM Data Lab's export_step_review.py on the frozen GSM8K rollout trial.
+The bundle pins each artifact by hash. The consumer publishes a baseline
+score snapshot and a review assignment release, binds each verdict to that
+assignment's ordinal and SHA-256, and rejects stale decisions before publishing
+the revised score snapshot. Unreviewed steps keep their original rows.
+
+~~~bash
+python -m bench.replay_step_review ../stem-data-lab/runs/frozen-step-review runs/step-repair
+~~~
+
+The [before/after report](results/frozen-step-review-repair.json) uses the same
+20 frozen rollouts and 21 calculator calls. Five rows carry Codex review
+metadata, with label corrections on R03 and R04. Sixteen rows retain their
+original bytes. All 21 steps keep their original model outputs, source IDs,
+source row hashes and ordering. Two fresh runs produced identical decisions,
+reports and snapshot digests.
+
+This is an evaluation-only replay. The 3/5 baseline agreement and 5/5 agreement
+after applying the same five labels verify that the repair took effect. They
+do not measure generalization or independent reviewer agreement.
+
+### Verify a historical repair without republishing
+
+The verifier independently reconstructs the expected scored rows from a pinned
+baseline, the review queue and bound decisions. It checks the repaired
+manifest's links and compares every published row byte for byte. A validly
+hashed replacement still fails if it changes a record that the decisions
+did not authorize.
+
+~~~bash
+python -m bench.verify_step_review runs/step-repair --baseline BASELINE_SHA256 --queue QUEUE_SHA256 --repaired REPAIRED_SHA256
+~~~
+
+Use the three manifest hashes from the frozen step review report. The verifier
+checked all 21 rows from the existing GSM8K repair without generating new model
+outputs or publishing a new snapshot.
+
+### Retry a trajectory repair safely
+
+Re-run the same replay command in the same output directory to retry. The
+baseline can be read by digest while the replay runs. The scores' current
+manifest is replaced only after reconciled rows are written. Replay writers
+sharing the output directory serialize publication.
+
+The [retry check](results/review-repair-retry.json) injected a stop after
+writing the retained baseline and queue for the same 20 frozen rollouts.
+The previously repaired scores remained current during the stop and after
+retry. The completed retry reproduced the report and verified all 21
+evaluation rows from the original decision set.
+
+### Resolve decisions from an older repaired snapshot
+
+New repaired manifests pin an immutable decision ledger before becoming
+current. The verification command above reads that ledger from the selected
+snapshot, so it can verify older repairs even when the current score release
+has different decisions. For pre-ledger snapshots, the command uses the
+original bound-decisions.json file or an explicit --decisions path.
+
+On the [frozen GSM8K replay](results/review-decision-ledger.json), the same
+21 steps were published with five decisions and again with only two decisions
+as a delivery test. With the convenience file unavailable, both snapshots
+resolved their respective ledgers and verified all rows. Reordering and
+redelivering the same decisions produced the same newer snapshot.
+
+
+### Stage a blind queue from a controlled feedback replay
+
+The [STEM Data Lab intervention](https://github.com/apex-mochen/stem-data-lab/blob/bfdd022c57bf25fe080e7c4d4f2da75781863a52/README.md#can-a-valid-tool-response-carry-the-wrong-number)
+runs the same calculator action with exact, incorrect and withheld feedback.
+Pin its published JSONL by SHA-256 to carry the evidence into this project.
+
+~~~bash
+python -m curation_lab.feedback_review trials.jsonl runs/feedback-review \
+  --trials-sha256 54185b69007c9c023b5d06915c4180daec064c1f99ea52987d137271747eebfd \
+  --reviewer independent-review-pending
+~~~
+
+Use the reported review snapshot to open the assignment release. The
+reviewer sees the problem, preceding actions, selected action and exact
+calculator result. Branch outcomes, target answers and injected values
+are absent from the assignment. The source row and exact trial-line
+digest support later evidence lookup. Assignment IDs and SHA-256 let a
+receipt cite the specific material reviewed. The staged scores are
+retained for evaluation and do not replace any active repaired snapshot.
+
+The [replay receipt](results/calculator-feedback-review.json) records
+34 pending assignments and identical manifests from three stagings,
+including a fresh fetch of the published STEM commit. No independent
+decisions have been applied. A separate delivery test applied two
+simulated receipt sets to the same source, verified 34 rows in each
+historical snapshot and verified that restaging did not replace the
+current repaired scores. In the two-receipt control, the other 32 rows
+remained byte-for-byte identical. The simulated labels were excluded
+from the pending queue.
+
+### Exchange a blind packet with a reviewer
+
+Export the portable packet using the queue digest reported by the staging
+command. It contains the question, preceding actions, calculator action and
+result. The source row, target answer and branch outcomes stay in the pinned
+evidence. The reviewer only edits the "verdict" fields. An untouched field is
+pending, and an explicit "uncertain" is a completed judgment.
+
+~~~bash
+python -m curation_lab.feedback_packet runs/feedback-review --snapshot QUEUE_SHA256 export blind.json
+python -m curation_lab.feedback_packet runs/feedback-review --snapshot QUEUE_SHA256 apply returned.json
+~~~
+
+Use the same packet for cumulative verdicts. Each successful import creates
+a scored version from the complete set of verdicts in that packet. The
+importer checks the displayed material against the original assignments and
+binds each verdict to the exact assignment digest before publication.
+Reapplying an identical packet produces the same version. The existing
+snapshot verifier accepts the three digests printed by "apply".
+
+The [real-trajectory replay](results/portable-feedback-review.json) exported
+two byte-identical 34-item packets. Applying two simulated verdicts twice
+produced the same score version. Independent snapshot verification checked
+every row and found changes only at the two reviewed ordinals. Editing a
+question in the returned file was rejected, leaving the current version
+unchanged. This run collected zero independent verdicts.
+
+
+### Apply partial feedback packets together
+
+Pass all packets returned for the same frozen assignment in one command.
+The score release records the union of verdicts from those files.
+Reordered packets and exact duplicate verdicts yield the same version.
+A conflicting verdict or change to reviewed material rejects the complete
+batch before the score pointer or decision ledger changes.
+
+~~~bash
+python -m curation_lab.feedback_packet runs/feedback-review --snapshot QUEUE_SHA256 apply part-a.json part-b.json part-c.json
+~~~
+
+The [batch replay receipt](results/batch-feedback-review-packets.json)
+records the same 34 real feedback trials. Three simulated partial
+returns produced eight verdicts and left the other 26 rows byte-identical
+to the baseline. Reordering, duplicating a return, and including a blank
+packet reproduced the same repaired digest. A conflicting verdict and an
+edited question both left the published version unchanged. This delivery
+test collected zero independent verdicts.
+
+### Extend a published review when packets arrive separately
+
+For staggered returns, pass the current **score manifest digest** to
+`apply --extend`. The first upload can pin the staged baseline digest.
+After that, each successful upload prints `repaired_sha256`, the digest
+to use when the next packet arrives.
+
+~~~bash
+python -m curation_lab.feedback_packet runs/feedback-review --snapshot QUEUE_SHA256 apply part-a.json --extend BASELINE_SHA256
+python -m curation_lab.feedback_packet runs/feedback-review --snapshot QUEUE_SHA256 apply part-b.json --extend FIRST_REPAIRED_SHA256
+~~~
+
+The importer verifies the previous score version and its pinned decision
+ledger, then merges the new verdicts under the same frozen queue. Before
+activating the result it checks the parent digest again under the local
+publication lock. If another upload advanced the pointer, read the SHA-256
+of `scores/manifest.json` and retry with that digest. A conflicting verdict
+still fails. An accepted incremental release has the same digest as applying
+the same set of verdicts together. Previous score versions remain readable
+by their original digests.
+
+The [incremental replay receipt](results/incremental-feedback-review.json)
+uses [34 recorded calculator-feedback trials](https://github.com/apex-mochen/stem-data-lab/blob/bfdd022c57bf25fe080e7c4d4f2da75781863a52/results/gsm8k-calculator-feedback-integrity/trials.jsonl).
+Two concurrent uploads used the same parent in both delivery orders. In
+each round, one published and the other refreshed its parent and retried.
+The final snapshot matched the one-shot import of all eight simulated
+verdicts. The verifier read all 34 rows and the original partial snapshot.
+The replay collected zero independent verdicts.
+
+~~~bash
+python bench/replay_incremental_feedback.py trials.jsonl runs/incremental-replay
+~~~

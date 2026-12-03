@@ -52,27 +52,51 @@ def _retain_previous_manifest(root, new_data):
         return
     if previous == new_data:
         return
+    _retain_manifest(root, previous)
+
+
+def _retain_manifest(root, data):
     snapshots = root / "snapshots"
     snapshots.mkdir(exist_ok=True)
-    target = snapshots / f"{hashlib.sha256(previous).hexdigest()}.json"
+    target = snapshots / f"{hashlib.sha256(data).hexdigest()}.json"
     saved = tempfile.NamedTemporaryFile(dir=snapshots, prefix=".pending-", delete=False)
     try:
         with saved:
-            saved.write(previous)
+            saved.write(data)
         os.replace(saved.name, target)
     finally:
         Path(saved.name).unlink(missing_ok=True)
 
 
-class ReleaseWriter:
-    """Write one serialized record per call. Only manifest replacement publishes a release."""
+def _require_current_manifest(root, allowed_current_sha256s):
+    try:
+        _, current = _load_manifest(root)
+    except FileNotFoundError:
+        current = None
+    if current not in allowed_current_sha256s:
+        raise ValueError("current release changed; reload its digest and retry")
 
-    def __init__(self, directory, shard_rows, provenance):
+
+class ReleaseWriter:
+    """Write one serialized record per call and install its verified manifest.
+
+    With activate=False, the result is accessible by digest without changing
+    the current manifest pointer.
+
+    allowed_current_sha256s makes activation conditional on the current
+    manifest digest at publication. Include None to accept an absent pointer.
+    """
+
+    def __init__(self, directory, shard_rows, provenance, *, activate=True, allowed_current_sha256s=None):
         if shard_rows <= 0:
             raise ValueError("shard_rows must be positive")
+        if allowed_current_sha256s is not None and not activate:
+            raise ValueError("allowed_current_sha256s requires an active publication")
         self.root = Path(directory)
         self.shard_rows = shard_rows
         self.provenance = provenance
+        self.activate = activate
+        self.allowed_current_sha256s = allowed_current_sha256s
         self.stream = None
         self.shards = []
         self.corpus = hashlib.sha256()
@@ -129,13 +153,19 @@ class ReleaseWriter:
                     "shards": self.shards,
                 }
                 data = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
-                with tempfile.NamedTemporaryFile(dir=self.root, prefix=".manifest-", delete=False) as pending:
-                    self.stream = pending
-                    pending.write(data)
-                with _publication_lock(self.root):
-                    _retain_previous_manifest(self.root, data)
-                    os.replace(pending.name, self.root / "manifest.json")
-                    self.manifest_sha256 = hashlib.sha256(data).hexdigest()
+                if self.activate:
+                    with tempfile.NamedTemporaryFile(dir=self.root, prefix=".manifest-", delete=False) as pending:
+                        self.stream = pending
+                        pending.write(data)
+                    with _publication_lock(self.root):
+                        if self.allowed_current_sha256s is not None:
+                            _require_current_manifest(self.root, self.allowed_current_sha256s)
+                        _retain_previous_manifest(self.root, data)
+                        os.replace(pending.name, self.root / "manifest.json")
+                else:
+                    with _publication_lock(self.root):
+                        _retain_manifest(self.root, data)
+                self.manifest_sha256 = hashlib.sha256(data).hexdigest()
         finally:
             if self.stream is not None:
                 self.stream.close()
@@ -278,6 +308,7 @@ class ReleaseReader:
         manifest, self.manifest_sha256 = _load_manifest(self.root, snapshot_sha256)
         if manifest_sha256 is not None and self.manifest_sha256 != manifest_sha256:
             raise ValueError("release manifest differs from the requested snapshot")
+        self.provenance = manifest.get("provenance", {})
         self.rank, self.world_size = rank, world_size
         self.partition = partition
         self._shard_rows = manifest["shard_rows"]
@@ -356,3 +387,42 @@ class ReleaseReader:
 
     def __exit__(self, *exc):
         self.close()
+
+
+def trace_release_sample(directory, sample_id, *, id_key="id", snapshots=()):
+    """Find the exact published row for a stable sample ID in each verified snapshot."""
+    return trace_release_samples(directory, [sample_id], id_key=id_key, snapshots=snapshots)[0]
+
+
+def trace_release_samples(directory, sample_ids, *, id_key="id", snapshots=()):
+    """Find multiple samples in caller order with one verified scan per snapshot."""
+    histories = {}
+    for sample_id in sample_ids:
+        if type(sample_id) not in (str, int) or sample_id == "":
+            raise ValueError("sample ID must be a nonempty string or an integer")
+        if sample_id in histories:
+            raise ValueError("sample IDs must be unique")
+        histories[sample_id] = []
+    if not histories:
+        raise ValueError("provide at least one sample ID")
+
+    for snapshot in snapshots or (None,):
+        with ReleaseReader(directory, snapshot_sha256=snapshot) as reader:
+            matches = {}
+            for ordinal, line in enumerate(reader):
+                row = json.loads(line)
+                row_id = row.get(id_key)
+                if type(row_id) not in (str, int) or row_id not in histories:
+                    continue
+                if row_id in matches:
+                    raise ValueError(f"duplicate sample ID in snapshot {reader.manifest_sha256}")
+                matches[row_id] = {"row": ordinal, "row_sha256": hashlib.sha256(line).hexdigest(), "record": row}
+            for sample_id, history in histories.items():
+                history.append(
+                    {
+                        "manifest_sha256": reader.manifest_sha256,
+                        "provenance": reader.provenance,
+                        "match": matches.get(sample_id),
+                    }
+                )
+    return [{"id_key": id_key, "sample_id": sample_id, "history": history} for sample_id, history in histories.items()]
