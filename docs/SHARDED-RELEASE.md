@@ -42,6 +42,56 @@ python -m curation_lab.cli read --release release --manifest-sha256 "$pin" --ran
   --resume rank-0.json > remaining.jsonl
 ```
 
+### Reading immutable shards over HTTP
+
+Distribute a trusted local manifest and its SHA-256 to every worker. The
+HTTP endpoint needs only the immutable JSONL files named by the manifest.
+Each worker fetches the shards it visits and verifies the declared byte
+length, row count, digest, and JSONL boundary before yielding rows. Pass a
+shared local cache directory to reuse those objects across ranks or resumes.
+
+~~~bash
+python -m curation_lab.cli read --release manifest-only --snapshot-sha256 "$pin" --rank 0 --world-size 32 --partition rows --shard-url "$objects" --shard-cache worker-cache --save-state rank-0.json
+~~~
+
+The cache installs only fully verified objects. A per-digest publication
+lock coordinates cold fills. Verified hits can read concurrently. A damaged
+cache entry is fetched again, and an invalid response fails before the
+cursor advances into that shard. The checkpoint remains tied to the
+manifest digest, rank, and partition, so switching storage endpoints
+preserves the original training snapshot.
+
+The branch verification used 7,290 published GSM8K records and 32 ranks
+served by eight simultaneous readers on one host. Each case ran three times.
+The timing table uses a local HTTP endpoint with a 5 ms request delay and
+a 12 MiB/s cap per response. The resume phase reads half of each partition
+and then reopens independent readers from their cursors.
+
+| Layout | Mode | GETs | Response bytes | Median seconds |
+| --- | --- | ---: | ---: | ---: |
+| 29 shards | Direct epoch | 60 | 9,267,065 | 0.201 |
+| 29 shards | Cold cache epoch | 29 | 4,434,039 | 0.194 |
+| 29 shards | Direct resume | 92 | 14,177,507 | 0.319 |
+| 29 shards | Warm cache resume | 0 | 0 | 0.049 |
+| One shared shard | Direct epoch | 32 | 141,889,248 | 1.650 |
+| One shared shard | Cold cache epoch | 1 | 4,434,039 | 0.606 |
+| One shared shard | Direct resume | 64 | 283,778,496 | 3.264 |
+| One shared shard | Warm cache resume | 0 | 0 | 0.386 |
+
+The warm runs use the cache filled by the cold epoch. Every attempt
+reconstructed the same ordered bytes. A separate eight-process CLI replay
+over four ranks fetched 29 objects across the initial read and resume,
+and reproduced the expected epoch digest. The receipt also records the
+uncapped loopback control. Byte counts include response bodies, with HTTP
+headers, provider billing, cache eviction, and cross-host latency outside
+the measurement.
+
+~~~bash
+python -m bench.bench_http_shards release http-replay --mib-per-second 12
+~~~
+
+[Per-run data and CLI replay receipt](../bench/http_shard_results.json)
+
 ### Balancing examples across training ranks
 
 Pass `--partition rows` to the CLI or `partition="rows"` to `ReleaseReader` when synchronized workers need similar example counts. For N examples and W ranks, every rank consumes N // W consecutive rows and the first N % W ranks take one more. This preserves publication order, avoids padding and covers each example once. Fewer examples than ranks will still leave idle ranks. Variable token lengths and partial final batches can require additional handling in the trainer.

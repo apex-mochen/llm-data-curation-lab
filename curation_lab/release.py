@@ -13,16 +13,24 @@ from pathlib import Path
 _SPOOL_LIMIT = 1024 * 1024
 
 
-def _measure(stream, corpus=None, copy=None):
+def _measure(stream, corpus=None, copy=None, *, expected_bytes=None):
     digest = hashlib.sha256()
     size = rows = 0
-    for block in iter(lambda: stream.read(1024 * 1024), b""):
+    while True:
+        block_size = 1024 * 1024
+        if expected_bytes is not None:
+            block_size = min(block_size, expected_bytes - size + 1)
+        block = stream.read(block_size)
+        if not block:
+            break
+        size += len(block)
+        if expected_bytes is not None and size > expected_bytes:
+            raise ValueError("shard exceeds its declared byte length")
         digest.update(block)
         if corpus is not None:
             corpus.update(block)
         if copy is not None:
             copy.write(block)
-        size += len(block)
         rows += block.count(b"\n")
     return size, rows, digest.hexdigest()
 
@@ -220,11 +228,19 @@ def _load_manifest(root, snapshot_sha256=None):
     return manifest, manifest_digest
 
 
-def _read_shard(root, shard, *, corpus=None, copy=None):
-    with (root / shard["path"]).open("rb") as stream:
-        actual = _measure(stream, corpus, copy)
+def _verify_shard_stream(stream, shard, *, corpus=None, copy=None):
+    try:
+        actual = _measure(stream, corpus, copy, expected_bytes=shard["bytes"])
+    except ValueError as error:
+        raise ValueError(f"shard verification failed: {shard['path']}") from error
     if actual != (shard["bytes"], shard["rows"], shard["sha256"]):
         raise ValueError(f"shard verification failed: {shard['path']}")
+
+
+def _read_shard(root, shard, *, corpus=None, copy=None, source=None):
+    opened = source.open(shard) if source is not None else (root / shard["path"]).open("rb")
+    with opened as stream:
+        _verify_shard_stream(stream, shard, corpus=corpus, copy=copy)
 
 
 def verify_release(directory, *, snapshot_sha256=None):
@@ -287,6 +303,7 @@ class ReleaseReader:
         checkpoint=None,
         manifest_sha256=None,
         snapshot_sha256=None,
+        shard_source=None,
     ):
         if type(world_size) is not int or type(rank) is not int or not 0 <= rank < world_size:
             raise ValueError("rank must be in [0, world_size)")
@@ -296,7 +313,10 @@ class ReleaseReader:
         manifest, self.manifest_sha256 = _load_manifest(self.root, snapshot_sha256)
         if manifest_sha256 is not None and self.manifest_sha256 != manifest_sha256:
             raise ValueError("release manifest differs from the requested snapshot")
+        if shard_source is not None and manifest_sha256 is None and snapshot_sha256 is None:
+            raise ValueError("remote shards require an explicit release manifest digest")
         self.provenance = manifest.get("provenance", {})
+        self._shard_source = shard_source
         self.rank, self.world_size = rank, world_size
         self.partition = partition
         self._shard_rows = manifest["shard_rows"]
@@ -346,11 +366,11 @@ class ReleaseReader:
             with tempfile.SpooledTemporaryFile(max_size=_SPOOL_LIMIT) as verified:
                 if shard["bytes"] > _SPOOL_LIMIT and (skip or stop < shard["rows"]):
                     window = _RowSliceWriter(verified, skip, stop)
-                    _read_shard(self.root, shard, copy=window)
+                    _read_shard(self.root, shard, copy=window, source=self._shard_source)
                     terminated = window.terminated
                     skip, stop = 0, stop - skip
                 else:
-                    _read_shard(self.root, shard, copy=verified)
+                    _read_shard(self.root, shard, copy=verified, source=self._shard_source)
                     verified.seek(-1, os.SEEK_END)
                     terminated = verified.read(1) == b"\n"
                 if not terminated:

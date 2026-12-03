@@ -89,6 +89,8 @@ def build_parser() -> argparse.ArgumentParser:
     version = read_parser.add_mutually_exclusive_group()
     version.add_argument("--manifest-sha256", help="require the current manifest to have this digest")
     version.add_argument("--snapshot-sha256", help="open this exact current or retained release")
+    read_parser.add_argument("--shard-url", help="HTTP(S) base URL for immutable shard objects")
+    read_parser.add_argument("--shard-cache", type=Path, help="shared local cache for HTTP(S) shards")
     read_parser.add_argument("--resume", type=Path, help="read a saved reader checkpoint")
     read_parser.add_argument("--save-state", type=Path, help="save the next position after flushing stdout")
     read_parser.add_argument("--limit", type=int, help="maximum rows to emit in this invocation")
@@ -161,6 +163,11 @@ def _read_partition(args):
         raise ValueError("--limit must be nonnegative")
     if args.save_state and args.save_state.resolve().is_relative_to(Path(args.release).resolve()):
         raise ValueError("save the reader checkpoint outside the release directory")
+    from .shard_source import HttpShardSource
+
+    if args.shard_cache and not args.shard_url:
+        raise ValueError("--shard-cache requires --shard-url")
+    shard_source = HttpShardSource(args.shard_url, args.shard_cache) if args.shard_url else None
     checkpoint = json.loads(args.resume.read_bytes()) if args.resume else None
     with ReleaseReader(
         args.release,
@@ -170,6 +177,7 @@ def _read_partition(args):
         checkpoint=checkpoint,
         manifest_sha256=args.manifest_sha256,
         snapshot_sha256=args.snapshot_sha256,
+        shard_source=shard_source,
     ) as reader:
         for line in islice(reader, args.limit):
             sys.stdout.buffer.write(line)
