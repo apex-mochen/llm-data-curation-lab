@@ -156,3 +156,51 @@ def test_portable_packet_binds_material_and_verdicts_to_frozen_assignment(tmp_pa
         )["verified_rows"]
         == 1
     )
+
+
+def test_batch_packets_merge_partial_verdicts_and_reject_conflicts_before_publish(tmp_path):
+    first, second = _trial(), _trial()
+    second["source_row"] = 2
+    for branch in second["branches"].values():
+        branch["source_row"] = 2
+        branch["id"] = "gsm8k-test:2"
+    payload = "".join(json.dumps(trial) + "\n" for trial in (first, second)).encode()
+    source = tmp_path / "trials.jsonl"
+    source.write_bytes(payload)
+    output = tmp_path / "batched"
+    stage = stage_calculator_feedback(
+        source, output, trials_sha256=hashlib.sha256(payload).hexdigest(), reviewer="fixture-reviewer"
+    )
+    queue = stage["queue_sha256"]
+    blank = export_packet(output / "review", snapshot_sha256=queue)
+    a, b = copy.deepcopy(blank), copy.deepcopy(blank)
+    a["items"][0]["verdict"] = "helpful"
+    b["items"][1]["verdict"] = "unhelpful"
+
+    report = apply_packet(output, a, b, snapshot_sha256=queue)
+    assert report["review_counts"] == {"helpful": 1, "unhelpful": 1, "uncertain": 0, "pending": 0}
+    assert apply_packet(output, b, blank, a, b, snapshot_sha256=queue) == report
+
+    ledger_dir = output / "scores" / "decisions"
+    ledgers = list(ledger_dir.glob("*.json"))
+    assert len(ledgers) == 1
+    conflict = copy.deepcopy(a)
+    conflict["items"][0]["verdict"] = "unhelpful"
+    with pytest.raises(ValueError, match="conflicting verdicts"):
+        apply_packet(output, a, b, conflict, snapshot_sha256=queue)
+    tampered = copy.deepcopy(b)
+    tampered["items"][1]["previous_actions"] = ["different material"]
+    with pytest.raises(ValueError, match="review material changed"):
+        apply_packet(output, a, tampered, snapshot_sha256=queue)
+
+    assert list(ledger_dir.glob("*.json")) == ledgers
+    with ReleaseReader(output / "scores") as current:
+        assert current.manifest_sha256 == report["repaired_sha256"]
+    audit = verify_trajectory_repair(
+        output / "scores",
+        queue=output / "review",
+        queue_sha256=queue,
+        baseline_sha256=stage["baseline_sha256"],
+        repaired_sha256=report["repaired_sha256"],
+    )
+    assert audit["verified_rows"] == 2

@@ -44,13 +44,8 @@ def export_packet(release, *, snapshot_sha256):
     }
 
 
-def apply_packet(output, packet, *, snapshot_sha256):
-    """Validate the reviewed material, then replay only the supplied verdicts."""
-    output = Path(output)
-    release = output / "review"
-    expected = export_packet(release, snapshot_sha256=snapshot_sha256)
-    expected_items = expected.pop("items")
-    if not isinstance(packet, dict) or {key: val for key, val in packet.items() if key != "items"} != expected:
+def _packet_verdicts(packet, *, snapshot_sha256, metadata, expected_items):
+    if not isinstance(packet, dict) or {key: val for key, val in packet.items() if key != "items"} != metadata:
         raise ValueError("packet metadata differs from the pinned assignment")
     items = packet.get("items")
     if not isinstance(items, list) or len(items) != len(expected_items):
@@ -79,6 +74,25 @@ def apply_packet(output, packet, *, snapshot_sha256):
                 "verdict": verdict,
             }
         )
+    return decisions
+
+
+def apply_packet(output, packet, *additional_packets, snapshot_sha256):
+    """Publish one repair from validated responses to the same assignment."""
+    output = Path(output)
+    release = output / "review"
+    metadata = export_packet(release, snapshot_sha256=snapshot_sha256)
+    expected_items = metadata.pop("items")
+    decisions = []
+    for response in (packet, *additional_packets):
+        decisions.extend(
+            _packet_verdicts(
+                response,
+                snapshot_sha256=snapshot_sha256,
+                metadata=metadata,
+                expected_items=expected_items,
+            )
+        )
     if not decisions:
         raise ValueError("packet contains no completed verdicts")
     with ReleaseReader(release, snapshot_sha256=snapshot_sha256) as reader:
@@ -102,15 +116,15 @@ def main():
     export = commands.add_parser("export", help="save an unfilled blind review packet")
     export.add_argument("packet", type=Path)
     apply = commands.add_parser("apply", help="publish one score version from returned verdicts")
-    apply.add_argument("packet", type=Path)
+    apply.add_argument("packets", nargs="+", type=Path, metavar="packet")
     args = parser.parse_args()
     if args.command == "export":
         packet = export_packet(args.release_root / "review", snapshot_sha256=args.snapshot)
         with args.packet.open("x", encoding="utf8", newline="\n") as handle:
             handle.write(json.dumps(packet, ensure_ascii=False, indent=2) + "\n")
     else:
-        packet = json.loads(args.packet.read_bytes())
-        report = apply_packet(args.release_root, packet, snapshot_sha256=args.snapshot)
+        packets = [json.loads(path.read_bytes()) for path in args.packets]
+        report = apply_packet(args.release_root, *packets, snapshot_sha256=args.snapshot)
         print(json.dumps(report, indent=2))
 
 

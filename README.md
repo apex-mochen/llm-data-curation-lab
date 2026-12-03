@@ -792,3 +792,24 @@ produced the same score version. Independent snapshot verification checked
 every row and found changes only at the two reviewed ordinals. Editing a
 question in the returned file was rejected, leaving the current version
 unchanged. This run collected zero independent verdicts.
+
+
+### Apply partial feedback packets together
+
+Pass all packets returned for the same frozen assignment in one command.
+The score release records the union of verdicts from those files.
+Reordered packets and exact duplicate verdicts yield the same version.
+A conflicting verdict or change to reviewed material rejects the complete
+batch before the score pointer or decision ledger changes.
+
+~~~bash
+python -m curation_lab.feedback_packet runs/feedback-review --snapshot QUEUE_SHA256 apply part-a.json part-b.json part-c.json
+~~~
+
+The [batch replay receipt](results/batch-feedback-review-packets.json)
+records the same 34 real feedback trials. Three simulated partial
+returns produced eight verdicts and left the other 26 rows byte-identical
+to the baseline. Reordering, duplicating a return, and including a blank
+packet reproduced the same repaired digest. A conflicting verdict and an
+edited question both left the published version unchanged. This delivery
+test collected zero independent verdicts.
