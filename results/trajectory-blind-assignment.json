@@ -1,0 +1,34 @@
+{
+  "assignment": {
+    "purpose": "trajectory-evaluation-review-v1",
+    "assignment_format": "blinded-calculator-review-v1",
+    "baseline_sha256": "1d1acf31a8a5a8d1611d56cb8e9d917185043e12d23fa866dd80bbfa649379c7",
+    "packet_sha256": "2e3b70c1ea5a5e2c1d785a122e401626db74cb8d356b01320d4d6d1bfe8824f4",
+    "rubric_notes_sha256": "318962f09e066bc56950c846a223a6db057ee095e1aef1d70e96a412718b5712",
+    "assignment_sha256": "ad616fbf8faaed6575d88b748ebb177d321f5d4e2fbf7e5dbbe04c1a8e2ac744",
+    "assigned_steps": 21,
+    "source_verification": {
+      "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+      "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+      "verified_rollouts": 20,
+      "verified_steps": 21
+    }
+  },
+  "packet_replays_byte_identical": true,
+  "previous_release_remained_current": true,
+  "prior_decisions_available_for_comparison": 5,
+  "newly_assignable_steps": 16,
+  "roundtrip": {
+    "kind": "transport_fixture",
+    "reused_decisions": 5,
+    "placeholder_decisions": 16,
+    "independent_reviewer_decisions": 0,
+    "portable_verified_steps": 21,
+    "coverage": {
+      "both_reviewed": 5,
+      "left_only": 0,
+      "right_only": 16,
+      "pending_both": 0
+    }
+  }
+}

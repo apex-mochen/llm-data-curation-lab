@@ -831,6 +831,37 @@ existing Codex judgments, with heuristic visibility declared. The emitted
 repair verified all 21 calculator steps against the original sources after
 export. Independent human labels have yet to be collected.
 
+### Assign every step for a fresh blind review
+
+Export from the checked repair above. Use the original baseline digest and
+the [review rubric](docs/TRAJECTORY-RUBRIC.md).
+
+~~~bash
+python -m bench.export_blind_step_review runs/checked-repair runs/blind-review.json --baseline BASELINE_SHA256 --source-dataset test.jsonl --source-rollouts ../stem-data-lab/results/gsm8k-tool-rollouts/rollouts.jsonl --rubric docs/TRAJECTORY-RUBRIC.md
+~~~
+
+Give the reviewer the packet and rubric. The packet shows each question, its
+calculator prefix, the current action, and its result. The order and opaque
+IDs are reproducible. The assignment pins the baseline, packet and rubric by
+their hashes. Use the printed assignment digest to import the returned labels.
+
+~~~bash
+python -m bench.ingest_step_review runs/checked-repair --assignments ASSIGNMENT_SHA256 --labels labels.json --rubric docs/TRAJECTORY-RUBRIC.md --reviewer REVIEWER_NAME --kind human
+python -m bench.compare_step_reviews runs/checked-repair --left PRIOR_REPAIR_SHA256 --right NEW_REPAIR_SHA256 --by-step
+~~~
+
+Use human for labels authored by a person. The import retains its repair by
+digest alongside the active release. Step comparison verifies both repairs
+against the same baseline before comparing decisions from different assignments.
+
+The [frozen replay](results/trajectory-blind-assignment.json) assigns all
+21 steps across 20 rollouts, including 16 that lacked a prior review ID.
+Two exports produced the same packet and assignment hashes. A delivery test
+reused the five existing labels, added 16 placeholder labels and verified
+every step from a portable export against the original sources. Its coverage
+counts show which positions can be compared. Independent judgments are
+pending.
+
 ### Compare two review passes
 
 ~~~bash

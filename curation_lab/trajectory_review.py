@@ -14,6 +14,7 @@ from .review import _line, _reconcile_review_decisions
 from .trajectory_sources import verify_gsm8k_trajectory_sources
 
 PURPOSE = "trajectory-evaluation-review-v1"
+BLIND_ASSIGNMENT = "blinded-calculator-review-v1"
 LABELS = ("helpful", "unhelpful", "uncertain")
 
 
@@ -76,6 +77,11 @@ def _reviewed_rows(scores, decisions, *, queue, queue_sha256, baseline_sha256):
                 }
 
     return rows, reconciled
+
+
+def check_original_step_labels(rows):
+    if any(row["effective_label"] != row["baseline_label"] or "review" in row for row in rows):
+        raise ValueError("frozen steps must carry their original baseline labels")
 
 
 def _decision_data(reconciled):
@@ -142,6 +148,10 @@ def ingest_step_labels(release, labels, *, assignment_sha256, reviewer, rubric):
         source = reader.provenance
         if source.get("purpose") != PURPOSE:
             raise ValueError("expected a trajectory review assignment snapshot")
+        if source.get("assignment_format") == BLIND_ASSIGNMENT:
+            rubric = rubric.replace(b"\r\n", b"\n")
+            if source["rubric_notes_sha256"] != _sha(rubric):
+                raise ValueError("rubric differs from the one pinned by the blind assignment")
         assignments = [json.loads(line) for line in reader]
     by_id = {row["review_id"]: row for row in assignments if row["review_id"] is not None}
     assigned_count = sum(row["review_id"] is not None for row in assignments)
@@ -281,8 +291,8 @@ def verify_trajectory_repair(
     return result
 
 
-def compare_step_reviews(release, left, right):
-    """Compare decisions that cite the same frozen assignment, keeping pending out of agreement."""
+def compare_step_reviews(release, left, right, *, by_step=False):
+    """Compare verified decisions against the same baseline, excluding pending items from agreement."""
     release = Path(release)
     scores, queue = release / "scores", release / "review"
     sides = []
@@ -304,8 +314,10 @@ def compare_step_reviews(release, left, right):
         )
 
     lhs, rhs = sides
-    if (lhs["baseline_sha256"], lhs["assignments"]) != (rhs["baseline_sha256"], rhs["assignments"]):
-        raise ValueError("reviews must use the same frozen assignment and scored baseline")
+    if lhs["baseline_sha256"] != rhs["baseline_sha256"]:
+        raise ValueError("reviews must use the same scored baseline")
+    if not by_step and lhs["assignments"] != rhs["assignments"]:
+        raise ValueError("reviews must use the same frozen assignment or opt into step comparison")
 
     counts = dict.fromkeys(("both_reviewed", "left_only", "right_only", "pending_both"), 0)
     matrix = {label: dict.fromkeys(LABELS, 0) for label in LABELS}
@@ -362,8 +374,7 @@ def replay_trajectory_bundle(bundle, output, *, source_files=None):
         row["source"]["split"] != "test" or row["source"]["rollouts_sha256"] != source_sha256 for row in scored
     ):
         raise ValueError("invalid evaluation step identity or source snapshot")
-    if any(row["effective_label"] != row["baseline_label"] or "review" in row for row in scored):
-        raise ValueError("frozen steps must carry their original baseline labels")
+    check_original_step_labels(scored)
 
     review_by_id = {item["id"]: item for item in reviews}
     if (
