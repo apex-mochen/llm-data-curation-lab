@@ -726,8 +726,8 @@ evaluation rows from the original decision set.
 New repaired manifests pin an immutable decision ledger before becoming
 current. The verification command above reads that ledger from the selected
 snapshot, so it can verify older repairs even when the current score release
-has different decisions. For pre-ledger snapshots, pass an explicit
---decisions path to the original bound-decisions.json file.
+has different decisions. For pre-ledger snapshots, the command uses the
+original bound-decisions.json file or an explicit --decisions path.
 
 On the [frozen GSM8K replay](results/review-decision-ledger.json), the same
 21 steps were published with five decisions and again with only two decisions
