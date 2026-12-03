@@ -734,3 +734,34 @@ On the [frozen GSM8K replay](results/review-decision-ledger.json), the same
 as a delivery test. With the convenience file unavailable, both snapshots
 resolved their respective ledgers and verified all rows. Reordering and
 redelivering the same decisions produced the same newer snapshot.
+
+
+### Stage a blind queue from a controlled feedback replay
+
+The [STEM Data Lab intervention](https://github.com/apex-mochen/stem-data-lab/blob/bfdd022c57bf25fe080e7c4d4f2da75781863a52/README.md#can-a-valid-tool-response-carry-the-wrong-number)
+runs the same calculator action with exact, incorrect and withheld feedback.
+Pin its published JSONL by SHA-256 to carry the evidence into this project.
+
+~~~bash
+python -m curation_lab.feedback_review trials.jsonl runs/feedback-review \
+  --trials-sha256 54185b69007c9c023b5d06915c4180daec064c1f99ea52987d137271747eebfd \
+  --reviewer independent-review-pending
+~~~
+
+Use the reported review snapshot to open the assignment release. The
+reviewer sees the problem, preceding actions, selected action and exact
+calculator result. Branch outcomes, target answers and injected values
+are absent from the assignment. The source row and exact trial-line
+digest support later evidence lookup. Assignment IDs and SHA-256 let a
+receipt cite the specific material reviewed. The staged scores are
+retained for evaluation and do not replace any active repaired snapshot.
+
+The [replay receipt](results/calculator-feedback-review.json) records
+34 pending assignments and identical manifests from three stagings,
+including a fresh fetch of the published STEM commit. No independent
+decisions have been applied. A separate delivery test applied two
+simulated receipt sets to the same source, verified 34 rows in each
+historical snapshot and verified that restaging did not replace the
+current repaired scores. In the two-receipt control, the other 32 rows
+remained byte-for-byte identical. The simulated labels were excluded
+from the pending queue.

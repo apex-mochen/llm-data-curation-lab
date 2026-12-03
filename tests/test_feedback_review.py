@@ -1,0 +1,113 @@
+import copy
+import hashlib
+import json
+
+import pytest
+
+from curation_lab.feedback_review import stage_calculator_feedback
+from curation_lab.release import ReleaseReader
+from curation_lab.trajectory_review import apply_trajectory_reviews, verify_trajectory_repair
+
+
+def _trial():
+    arms = {}
+    for arm, feedback, final in (
+        ("exact", "Calculator result: 4. Continue.", "4"),
+        ("wrong", "Calculator result: 5. Continue.", "5"),
+        ("withheld", "Calculator result withheld. Continue.", "6"),
+    ):
+        arms[arm] = {
+            "source_row": 1,
+            "id": "gsm8k-test:1",
+            "question": "How many objects are two objects plus two?",
+            "target": "4",
+            "final": final,
+            "correct": final == "4",
+            "steps": [
+                {
+                    "turn": 0,
+                    "raw": "CALC 2+2",
+                    "finish_reason": "stop",
+                    "action": "CALC",
+                    "argument": "2+2",
+                    "observed": "4",
+                    "feedback": feedback,
+                }
+            ],
+        }
+    return {
+        "source_row": 1,
+        "first_tool_turn": 0,
+        "first_tool_action": "2+2",
+        "computed_value": "4",
+        "wrong_value": "5",
+        "branches": arms,
+    }
+
+
+def _write_trial(tmp_path, trial):
+    data = (json.dumps(trial, ensure_ascii=False) + "\n").encode()
+    path = tmp_path / "trials.jsonl"
+    path.write_bytes(data)
+    return path, hashlib.sha256(data).hexdigest()
+
+
+def test_feedback_assignment_is_blind_and_restage_keeps_repaired_snapshot(tmp_path):
+    trial, digest = _write_trial(tmp_path, _trial())
+    output = tmp_path / "review-flow"
+    stage = stage_calculator_feedback(trial, output, trials_sha256=digest, reviewer="fixture-reviewer")
+    baseline, queue = stage["baseline_sha256"], stage["queue_sha256"]
+    assert stage["pending"] == 1
+    with ReleaseReader(output / "review", snapshot_sha256=queue) as reader:
+        line = next(iter(reader))
+        row = json.loads(line)["record"]
+        assert row["source"]["feedback_experiment_sha256"] == digest
+        assert row["effective_label"] == "uncertain"
+        assert not row.keys() & {"branches", "correct", "final", "target", "wrong_value"}
+    receipt = {
+        "snapshot_sha256": queue,
+        "ordinal": 0,
+        "verdict": "helpful",
+        "assignment_sha256": hashlib.sha256(line).hexdigest(),
+    }
+    with pytest.raises(ValueError, match="different assignment"):
+        apply_trajectory_reviews(
+            output / "scores",
+            [{**receipt, "assignment_sha256": "0" * 64}],
+            queue=output / "review",
+            queue_sha256=queue,
+            baseline_sha256=baseline,
+        )
+    after, _ = apply_trajectory_reviews(
+        output / "scores",
+        [receipt],
+        queue=output / "review",
+        queue_sha256=queue,
+        baseline_sha256=baseline,
+    )
+    assert stage_calculator_feedback(trial, output, trials_sha256=digest, reviewer="fixture-reviewer") == stage
+    with ReleaseReader(output / "scores") as current:
+        assert json.loads(next(iter(current)))["effective_label"] == "helpful"
+    audit = verify_trajectory_repair(
+        output / "scores",
+        queue=output / "review",
+        queue_sha256=queue,
+        baseline_sha256=baseline,
+        repaired_sha256=after,
+    )
+    assert audit["verified_rows"] == 1
+    assert audit["review_counts"]["helpful"] == 1
+
+
+def test_feedback_stage_rejects_unpinned_inputs_and_changed_prefix(tmp_path):
+    trial = _trial()
+    src, pin = _write_trial(tmp_path, trial)
+    modified = copy.deepcopy(trial)
+    modified["branches"]["wrong"]["steps"][0]["raw"] = "CALC 1+3"
+    src, altered_pin = _write_trial(tmp_path, modified)
+    output = tmp_path / "fresh"
+    with pytest.raises(ValueError, match="SHA-256"):
+        stage_calculator_feedback(src, output, trials_sha256=pin, reviewer="fixture-reviewer")
+    with pytest.raises(ValueError, match="disagree"):
+        stage_calculator_feedback(src, output, trials_sha256=altered_pin, reviewer="fixture-reviewer")
+    assert not output.exists()
