@@ -649,3 +649,22 @@ rows in each of two immutable snapshots. Over five alternating local runs,
 32 lookups took 1.969 s and 0.061 s (32.36x). One lookup took about 0.061 s
 in either mode. Every benchmark result matched repeated single-ID lookups.
 These timings cover verified local filesystem snapshots.
+
+### Review what changed between releases
+
+Run trace-diff for a review queue to compare two manifest digests explicitly.
+It reports added, removed, absent, modified, or unchanged records. A separate
+moved flag records ordinal changes. Modification means the exact published
+JSONL row bytes differ. Each side includes the original row, its hash and the
+release's publication provenance.
+
+~~~bash
+python -m curation_lab.cli trace-diff --release runs/release --ids-file review-ids.json --before OLD_SHA256 --after NEW_SHA256
+~~~
+
+The [GSM8K release comparison](results/release-review-diff.json) uses the two
+7,473-row snapshots in the batch trace benchmark. The selected IDs show one
+revision with a review status change, one unchanged published row, and one
+ID absent from both versions. The benchmark is reproduced with the same
+downloaded training split and the deterministic initial audit. Sample IDs
+for this comparison can be read from the result's changes array.

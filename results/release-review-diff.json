@@ -1,0 +1,97 @@
+{
+  "id_key": "id",
+  "before": {
+    "manifest_sha256": "8469ff0c3fe4c945929cf84d490f7b6692b260fdc04e06ff404d1226a4e7a9da",
+    "provenance": {
+      "revision": "raw"
+    }
+  },
+  "after": {
+    "manifest_sha256": "a4cf4406479541c0dd6b9cbd2fed16d661ad7bf9075389911d0ba06096bb0614",
+    "provenance": {
+      "revision": "reviewed"
+    }
+  },
+  "counts": {
+    "modified": 1,
+    "unchanged": 1,
+    "absent": 1
+  },
+  "moved": 0,
+  "changes": [
+    {
+      "id": "gsm8k:73429d562982300e6643d83a84428a22e0656773b67dad037d2de2f8bc0b45b9",
+      "status": "modified",
+      "moved": false,
+      "before": {
+        "row": 0,
+        "row_sha256": "5fad806ec15cbc9d848eddd6854913f22cba2bd570e62b2dc610ae0c7dbd4f57",
+        "record": {
+          "id": "gsm8k:73429d562982300e6643d83a84428a22e0656773b67dad037d2de2f8bc0b45b9",
+          "source": {
+            "revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "sha256": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465",
+            "split": "train",
+            "row": 0
+          },
+          "text": "Natalia sold clips to 48 of her friends in April, and then she sold half as many clips in May. How many clips did Natalia sell altogether in April and May?\nNatalia sold 48/2 = <<48/2=24>>24 clips in May.\nNatalia sold 48+24 = <<48+24=72>>72 clips altogether in April and May.\n#### 72"
+        }
+      },
+      "after": {
+        "row": 0,
+        "row_sha256": "2c84e617a80d8f4f975d915f5e73f69f6cae2bcef0b999d05dcef14aa52e8e71",
+        "record": {
+          "id": "gsm8k:73429d562982300e6643d83a84428a22e0656773b67dad037d2de2f8bc0b45b9",
+          "source": {
+            "revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "sha256": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465",
+            "split": "train",
+            "row": 0
+          },
+          "text": "Natalia sold clips to 48 of her friends in April, and then she sold half as many clips in May. How many clips did Natalia sell altogether in April and May?\nNatalia sold 48/2 = <<48/2=24>>24 clips in May.\nNatalia sold 48+24 = <<48+24=72>>72 clips altogether in April and May.\n#### 72",
+          "review": "reviewed"
+        }
+      }
+    },
+    {
+      "id": "gsm8k:3f23a7d4df7cb484dc2414bb2632f29e51a580a202d5968f1dbca00ed0f210bc",
+      "status": "unchanged",
+      "moved": false,
+      "before": {
+        "row": 1,
+        "row_sha256": "3339234a34f875f143df3f1886641982937f1495e8ed7ad1917fad72ea5511d7",
+        "record": {
+          "id": "gsm8k:3f23a7d4df7cb484dc2414bb2632f29e51a580a202d5968f1dbca00ed0f210bc",
+          "source": {
+            "revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "sha256": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465",
+            "split": "train",
+            "row": 1
+          },
+          "text": "Weng earns $12 an hour for babysitting. Yesterday, she just did 50 minutes of babysitting. How much did she earn?\nWeng earns 12/60 = $<<12/60=0.2>>0.2 per minute.\nWorking 50 minutes, she earned 0.2 x 50 = $<<0.2*50=10>>10.\n#### 10"
+        }
+      },
+      "after": {
+        "row": 1,
+        "row_sha256": "3339234a34f875f143df3f1886641982937f1495e8ed7ad1917fad72ea5511d7",
+        "record": {
+          "id": "gsm8k:3f23a7d4df7cb484dc2414bb2632f29e51a580a202d5968f1dbca00ed0f210bc",
+          "source": {
+            "revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "sha256": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465",
+            "split": "train",
+            "row": 1
+          },
+          "text": "Weng earns $12 an hour for babysitting. Yesterday, she just did 50 minutes of babysitting. How much did she earn?\nWeng earns 12/60 = $<<12/60=0.2>>0.2 per minute.\nWorking 50 minutes, she earned 0.2 x 50 = $<<0.2*50=10>>10.\n#### 10"
+        }
+      }
+    },
+    {
+      "id": "absent-sample",
+      "status": "absent",
+      "moved": false,
+      "before": null,
+      "after": null
+    }
+  ]
+}
