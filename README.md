@@ -783,3 +783,23 @@ Line endings in rollout JSONL are normalized as in the STEM exporter.
 
 [Results for both archived repairs](results/trajectory-source-verification.json)
 verify the same 20 original rollouts and 21 calculator steps.
+
+### Import labels from a separate review pass
+
+Use the STEM blind packet and its frozen assignment digest. The label file
+maps IDs such as R01 to helpful, unhelpful, or uncertain. The rubric file
+and declared reviewer metadata are bound to the new review release. The
+import retains its repaired snapshot by digest for review before adoption.
+
+~~~bash
+python -m bench.ingest_step_review runs/step-repair --assignments QUEUE_SHA256 --labels labels.json --rubric rubric.md --reviewer REVIEWER_NAME --kind human
+~~~
+
+Use the emitted digests to verify or export that repair. The export carries
+the original assignments, and verification compares their ordered records
+with the reviewer-specific queue.
+
+The [recorded replay](results/ingest-trajectory-review.json) reused the five
+existing Codex judgments, with heuristic visibility declared. The emitted
+repair verified all 21 calculator steps against the original sources after
+export. Independent human labels have yet to be collected.

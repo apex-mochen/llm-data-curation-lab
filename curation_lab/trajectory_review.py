@@ -39,6 +39,16 @@ def _reviewed_rows(scores, decisions, *, queue, queue_sha256, baseline_sha256):
     with ReleaseReader(queue, snapshot_sha256=queue_sha256) as reader:
         provenance = reader.provenance
         assigned_rows = reader.num_rows
+        assignment_sha256 = provenance.get("assignment_sha256")
+        if assignment_sha256 is not None:
+            with ReleaseReader(queue, snapshot_sha256=assignment_sha256) as source:
+                if (
+                    source.provenance.get("purpose") != PURPOSE
+                    or source.provenance.get("baseline_sha256") != baseline_sha256
+                    or source.num_rows != assigned_rows
+                    or any(a != b for a, b in zip(reader, source, strict=True))
+                ):
+                    raise ValueError("review queue differs from its frozen assignments")
     if provenance.get("baseline_sha256") != baseline_sha256:
         raise ValueError("review queue was prepared for another scored snapshot")
 
@@ -95,7 +105,7 @@ def _store_decision_ledger(scores, data):
     return digest
 
 
-def apply_trajectory_reviews(scores, decisions, *, queue, queue_sha256, baseline_sha256):
+def apply_trajectory_reviews(scores, decisions, *, queue, queue_sha256, baseline_sha256, activate=True):
     """Require decisions to cite the exact assignment, then publish repaired scores."""
     rows, reconciled = _reviewed_rows(
         scores, decisions, queue=queue, queue_sha256=queue_sha256, baseline_sha256=baseline_sha256
@@ -110,8 +120,69 @@ def apply_trajectory_reviews(scores, decisions, *, queue, queue_sha256, baseline
             "queue_sha256": queue_sha256,
             "decisions_sha256": decisions_sha256,
         },
+        activate=activate,
     )
     return after, reconciled["counts"]
+
+
+def ingest_step_labels(release, labels, *, assignment_sha256, reviewer, rubric):
+    """Bind labels keyed by blinded review ID to a separately retained repair."""
+    if not assignment_sha256:
+        raise ValueError("an exact assignment snapshot is required")
+    if not isinstance(labels, dict) or not labels or any(label not in LABELS for label in labels.values()):
+        raise ValueError("expected review IDs mapped to helpful, unhelpful or uncertain")
+    if reviewer["kind"] not in ("human", "ai") or not reviewer["name"].strip():
+        raise ValueError("a named human or AI reviewer is required")
+    if type(reviewer["heuristic_visible"]) is not bool or not rubric.strip():
+        raise ValueError("the reviewer visibility and rubric are required")
+
+    release = Path(release)
+    scores, review = release / "scores", release / "review"
+    with ReleaseReader(review, snapshot_sha256=assignment_sha256) as reader:
+        source = reader.provenance
+        if source.get("purpose") != PURPOSE:
+            raise ValueError("expected a trajectory review assignment snapshot")
+        assignments = [json.loads(line) for line in reader]
+    by_id = {row["review_id"]: row for row in assignments if row["review_id"] is not None}
+    assigned_count = sum(row["review_id"] is not None for row in assignments)
+    if len(by_id) != assigned_count or labels.keys() - by_id.keys():
+        raise ValueError("duplicate assignment IDs or unknown submitted review ID")
+
+    baseline = source["baseline_sha256"]
+    assignment_sha256 = source.get("assignment_sha256", assignment_sha256)
+    queue = _publish(
+        review,
+        assignments,
+        {
+            "purpose": PURPOSE,
+            "baseline_sha256": baseline,
+            "reviewer": reviewer,
+            "rubric_notes_sha256": _sha(rubric),
+            "assignment_sha256": assignment_sha256,
+        },
+        activate=False,
+    )
+    bound = [
+        {
+            "snapshot_sha256": queue,
+            "ordinal": by_id[review_id]["ordinal"],
+            "assignment_sha256": _sha(_line(by_id[review_id]).encode("utf8")),
+            "verdict": verdict,
+        }
+        for review_id, verdict in labels.items()
+    ]
+    repaired, _ = apply_trajectory_reviews(
+        scores,
+        bound,
+        queue=review,
+        queue_sha256=queue,
+        baseline_sha256=baseline,
+        activate=False,
+    )
+    result = verify_trajectory_repair(
+        scores, queue=review, queue_sha256=queue, baseline_sha256=baseline, repaired_sha256=repaired
+    )
+    return {**result, "baseline_sha256": baseline, "queue_sha256": queue, "assignment_sha256": assignment_sha256}
 
 
 def _review_diagnostics(rows, decisions, case_ids):

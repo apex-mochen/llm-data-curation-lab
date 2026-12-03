@@ -43,7 +43,12 @@ def export_trajectory_repair(source, destination, *, repaired_sha256):
         scores = package / "scores"
         _copy_snapshot(original_scores, scores, baseline, current=False)
         _copy_snapshot(original_scores, scores, repaired_sha256, current=True)
-        _copy_snapshot(source / "review", package / "review", queue, current=True)
+        original_review, portable_review = source / "review", package / "review"
+        _copy_snapshot(original_review, portable_review, queue, current=True)
+        review_manifest, _ = _load_manifest(original_review, queue)
+        assignment = review_manifest.get("provenance", {}).get("assignment_sha256")
+        if assignment is not None:
+            _copy_snapshot(original_review, portable_review, assignment, current=False)
         ledger_path = Path("decisions") / f"{ledger}.json"
         (scores / ledger_path.parent).mkdir()
         shutil.copyfile(original_scores / ledger_path, scores / ledger_path)

@@ -6,7 +6,12 @@ import pytest
 from curation_lab import trajectory_review
 from curation_lab.release import ReleaseReader, ReleaseWriter
 from curation_lab.trajectory_export import export_trajectory_repair
-from curation_lab.trajectory_review import apply_trajectory_reviews, replay_trajectory_bundle, verify_trajectory_repair
+from curation_lab.trajectory_review import (
+    apply_trajectory_reviews,
+    ingest_step_labels,
+    replay_trajectory_bundle,
+    verify_trajectory_repair,
+)
 
 
 def write_bundle(path):
@@ -255,3 +260,36 @@ def test_drilldown_distinguishes_corrected_and_pending_steps(tmp_path):
     assert verify_trajectory_repair(output / "scores", case_ids=[], **options)["diagnostics"]["cases"] == {}
     with pytest.raises(ValueError, match="case IDs absent"):
         verify_trajectory_repair(output / "scores", case_ids=["unknown"], **options)
+
+
+def test_ingest_binds_second_reader_to_the_same_assignments(tmp_path):
+    bundle, output = tmp_path / "bundle", tmp_path / "output"
+    write_bundle(bundle)
+    first = replay_trajectory_bundle(bundle, output)
+    options = {
+        "assignment_sha256": first["after"]["provenance"]["queue_sha256"],
+        "reviewer": {"name": "Test reviewer", "kind": "human", "heuristic_visible": False},
+        "rubric": b"Measure whether the step makes progress.",
+    }
+    with pytest.raises(ValueError, match="unknown submitted review ID"):
+        ingest_step_labels(output, {"wrong": "uncertain"}, **options)
+
+    newer = ingest_step_labels(output, {"R01": "uncertain"}, **options)
+    assert ingest_step_labels(output, {"R01": "uncertain"}, **options) == newer
+    assert newer["review_counts"] == {"helpful": 0, "unhelpful": 0, "uncertain": 1, "pending": 1}
+    assert newer["queue_sha256"] != options["assignment_sha256"]
+    with ReleaseReader(output / "review", snapshot_sha256=newer["queue_sha256"]) as queue:
+        assert queue.provenance["assignment_sha256"] == options["assignment_sha256"]
+        assert queue.provenance["reviewer"] == options["reviewer"]
+    with ReleaseReader(output / "scores", snapshot_sha256=newer["snapshot_sha256"]) as reader:
+        reviewed = json.loads(next(iter(reader)))
+        assert reviewed["effective_label"] == "uncertain"
+        assert reviewed["review"]["reviewer"] == options["reviewer"]
+    with ReleaseReader(output / "scores") as current:
+        assert current.manifest_sha256 == first["after"]["manifest_sha256"]
+
+    portable = tmp_path / "portable"
+    exported = export_trajectory_repair(output, portable, repaired_sha256=newer["snapshot_sha256"])
+    assert exported["review_counts"] == newer["review_counts"]
+    with ReleaseReader(portable / "review", snapshot_sha256=options["assignment_sha256"]) as assignments:
+        assert assignments.provenance["reviewer"]["kind"] == "ai"

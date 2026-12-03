@@ -1,0 +1,49 @@
+{
+  "ingest": {
+    "verified_rows": 21,
+    "snapshot_sha256": "39a974e3590ae1e7e6c05e8d103ed60e557bab50780511cea040ac973fbf9941",
+    "review_counts": {
+      "helpful": 2,
+      "unhelpful": 3,
+      "uncertain": 0,
+      "pending": 16
+    },
+    "baseline_sha256": "1d1acf31a8a5a8d1611d56cb8e9d917185043e12d23fa866dd80bbfa649379c7",
+    "queue_sha256": "0a4a9dfd5beba212514b49526c5a08ca6fbf879837448a79ed71a67e439acc51",
+    "assignment_sha256": "c624685c4e0943ef00898d435e0eeee8b44e3c60a2f14f498fc8a81b66ccbbbd"
+  },
+  "labels_from": "existing AI rubric judgments by Codex",
+  "active_snapshot_sha256": "327e0749ae859a73498806b8f63ef6fdfbff138ea5f43397d9a9bb98d3cda942",
+  "verification": {
+    "verified_rows": 21,
+    "snapshot_sha256": "39a974e3590ae1e7e6c05e8d103ed60e557bab50780511cea040ac973fbf9941",
+    "review_counts": {
+      "helpful": 2,
+      "unhelpful": 3,
+      "uncertain": 0,
+      "pending": 16
+    },
+    "source_verification": {
+      "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+      "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+      "verified_rollouts": 20,
+      "verified_steps": 21
+    }
+  },
+  "portable_verification": {
+    "verified_rows": 21,
+    "snapshot_sha256": "39a974e3590ae1e7e6c05e8d103ed60e557bab50780511cea040ac973fbf9941",
+    "review_counts": {
+      "helpful": 2,
+      "unhelpful": 3,
+      "uncertain": 0,
+      "pending": 16
+    },
+    "source_verification": {
+      "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+      "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+      "verified_rollouts": 20,
+      "verified_steps": 21
+    }
+  }
+}
