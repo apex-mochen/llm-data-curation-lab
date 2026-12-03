@@ -68,20 +68,35 @@ def _retain_manifest(root, data):
         Path(saved.name).unlink(missing_ok=True)
 
 
+def _require_current_manifest(root, allowed_current_sha256s):
+    try:
+        _, current = _load_manifest(root)
+    except FileNotFoundError:
+        current = None
+    if current not in allowed_current_sha256s:
+        raise ValueError("current release changed; reload its digest and retry")
+
+
 class ReleaseWriter:
     """Write one serialized record per call and install its verified manifest.
 
     With activate=False, the result is accessible by digest without changing
     the current manifest pointer.
+
+    allowed_current_sha256s makes activation conditional on the current
+    manifest digest at publication. Include None to accept an absent pointer.
     """
 
-    def __init__(self, directory, shard_rows, provenance, *, activate=True):
+    def __init__(self, directory, shard_rows, provenance, *, activate=True, allowed_current_sha256s=None):
         if shard_rows <= 0:
             raise ValueError("shard_rows must be positive")
+        if allowed_current_sha256s is not None and not activate:
+            raise ValueError("allowed_current_sha256s requires an active publication")
         self.root = Path(directory)
         self.shard_rows = shard_rows
         self.provenance = provenance
         self.activate = activate
+        self.allowed_current_sha256s = allowed_current_sha256s
         self.stream = None
         self.shards = []
         self.corpus = hashlib.sha256()
@@ -143,6 +158,8 @@ class ReleaseWriter:
                         self.stream = pending
                         pending.write(data)
                     with _publication_lock(self.root):
+                        if self.allowed_current_sha256s is not None:
+                            _require_current_manifest(self.root, self.allowed_current_sha256s)
                         _retain_previous_manifest(self.root, data)
                         os.replace(pending.name, self.root / "manifest.json")
                 else:

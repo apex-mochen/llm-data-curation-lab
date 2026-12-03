@@ -7,7 +7,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from .release import ReleaseReader, ReleaseWriter, _publication_lock
+from .release import ReleaseReader, ReleaseWriter, _publication_lock, _require_current_manifest
 from .release_diff import compare_release_samples
 from .review import _line, _reconcile_review_decisions
 
@@ -26,8 +26,9 @@ def _verified_file(bundle, manifest, name):
     return raw
 
 
-def _publish(directory, rows, provenance, *, activate=True):
-    with ReleaseWriter(directory, 8, provenance, activate=activate) as writer:
+def _publish(directory, rows, provenance, *, activate=True, allowed_current_sha256s=None):
+    with ReleaseWriter(directory, 8, provenance, activate=activate,
+                       allowed_current_sha256s=allowed_current_sha256s) as writer:
         for row in rows:
             writer.write(_line(row))
     return writer.manifest_sha256
@@ -93,8 +94,19 @@ def _store_decision_ledger(scores, data):
     return digest
 
 
-def apply_trajectory_reviews(scores, decisions, *, queue, queue_sha256, baseline_sha256):
+def apply_trajectory_reviews(scores, decisions, *, queue, queue_sha256, baseline_sha256, extends_sha256=None):
     """Require decisions to cite the exact assignment, then publish repaired scores."""
+    allowed_current_sha256s = None
+    if extends_sha256 is not None:
+        # A freshly staged blind review keeps its baseline by digest without a current pointer.
+        allowed_current_sha256s = (extends_sha256, None) if extends_sha256 == baseline_sha256 else (extends_sha256,)
+        _require_current_manifest(Path(scores), allowed_current_sha256s)
+        if extends_sha256 != baseline_sha256:
+            _, previous = _verify_trajectory_repair(
+                scores, None, queue=queue, queue_sha256=queue_sha256,
+                baseline_sha256=baseline_sha256, repaired_sha256=extends_sha256,
+            )
+            decisions = [*previous, *decisions]
     rows, reconciled = _reviewed_rows(
         scores, decisions, queue=queue, queue_sha256=queue_sha256, baseline_sha256=baseline_sha256
     )
@@ -108,12 +120,21 @@ def apply_trajectory_reviews(scores, decisions, *, queue, queue_sha256, baseline
             "queue_sha256": queue_sha256,
             "decisions_sha256": decisions_sha256,
         },
+        allowed_current_sha256s=allowed_current_sha256s,
     )
     return after, reconciled["counts"]
 
 
 def verify_trajectory_repair(scores, decisions=None, *, queue, queue_sha256, baseline_sha256, repaired_sha256):
     """Verify the repaired snapshot with its pinned decisions or a legacy external ledger."""
+    report, _ = _verify_trajectory_repair(
+        scores, decisions, queue=queue, queue_sha256=queue_sha256,
+        baseline_sha256=baseline_sha256, repaired_sha256=repaired_sha256,
+    )
+    return report
+
+
+def _verify_trajectory_repair(scores, decisions, *, queue, queue_sha256, baseline_sha256, repaired_sha256):
     if not all((queue_sha256, baseline_sha256, repaired_sha256)):
         raise ValueError("baseline, queue and repaired snapshot digests are required")
     with ReleaseReader(scores, snapshot_sha256=repaired_sha256) as reader:
@@ -153,7 +174,7 @@ def verify_trajectory_repair(scores, decisions=None, *, queue, queue_sha256, bas
         "verified_rows": len(rows),
         "snapshot_sha256": repaired_sha256,
         "review_counts": reconciled["counts"],
-    }
+    }, decisions
 
 
 def replay_trajectory_bundle(bundle, output):

@@ -77,7 +77,7 @@ def _packet_verdicts(packet, *, snapshot_sha256, metadata, expected_items):
     return decisions
 
 
-def apply_packet(output, packet, *additional_packets, snapshot_sha256):
+def apply_packet(output, packet, *additional_packets, snapshot_sha256, extends_sha256=None):
     """Publish one repair from validated responses to the same assignment."""
     output = Path(output)
     release = output / "review"
@@ -98,7 +98,8 @@ def apply_packet(output, packet, *additional_packets, snapshot_sha256):
     with ReleaseReader(release, snapshot_sha256=snapshot_sha256) as reader:
         baseline = reader.provenance["baseline_sha256"]
     after, counts = apply_trajectory_reviews(
-        output / "scores", decisions, queue=release, queue_sha256=snapshot_sha256, baseline_sha256=baseline
+        output / "scores", decisions, queue=release, queue_sha256=snapshot_sha256,
+        baseline_sha256=baseline, extends_sha256=extends_sha256,
     )
     return {
         "baseline_sha256": baseline,
@@ -117,6 +118,7 @@ def main():
     export.add_argument("packet", type=Path)
     apply = commands.add_parser("apply", help="publish one score version from returned verdicts")
     apply.add_argument("packets", nargs="+", type=Path, metavar="packet")
+    apply.add_argument("--extend", metavar="SCORE_SHA256", help="merge into this current score release")
     args = parser.parse_args()
     if args.command == "export":
         packet = export_packet(args.release_root / "review", snapshot_sha256=args.snapshot)
@@ -124,7 +126,7 @@ def main():
             handle.write(json.dumps(packet, ensure_ascii=False, indent=2) + "\n")
     else:
         packets = [json.loads(path.read_bytes()) for path in args.packets]
-        report = apply_packet(args.release_root, *packets, snapshot_sha256=args.snapshot)
+        report = apply_packet(args.release_root, *packets, snapshot_sha256=args.snapshot, extends_sha256=args.extend)
         print(json.dumps(report, indent=2))
 
 

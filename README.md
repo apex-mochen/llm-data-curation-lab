@@ -813,3 +813,36 @@ to the baseline. Reordering, duplicating a return, and including a blank
 packet reproduced the same repaired digest. A conflicting verdict and an
 edited question both left the published version unchanged. This delivery
 test collected zero independent verdicts.
+
+### Extend a published review when packets arrive separately
+
+For staggered returns, pass the current **score manifest digest** to
+`apply --extend`. The first upload can pin the staged baseline digest.
+After that, each successful upload prints `repaired_sha256`, the digest
+to use when the next packet arrives.
+
+~~~bash
+python -m curation_lab.feedback_packet runs/feedback-review --snapshot QUEUE_SHA256 apply part-a.json --extend BASELINE_SHA256
+python -m curation_lab.feedback_packet runs/feedback-review --snapshot QUEUE_SHA256 apply part-b.json --extend FIRST_REPAIRED_SHA256
+~~~
+
+The importer verifies the previous score version and its pinned decision
+ledger, then merges the new verdicts under the same frozen queue. Before
+activating the result it checks the parent digest again under the local
+publication lock. If another upload advanced the pointer, read the SHA-256
+of `scores/manifest.json` and retry with that digest. A conflicting verdict
+still fails. An accepted incremental release has the same digest as applying
+the same set of verdicts together. Previous score versions remain readable
+by their original digests.
+
+The [incremental replay receipt](results/incremental-feedback-review.json)
+uses [34 recorded calculator-feedback trials](https://github.com/apex-mochen/stem-data-lab/blob/bfdd022c57bf25fe080e7c4d4f2da75781863a52/results/gsm8k-calculator-feedback-integrity/trials.jsonl).
+Two concurrent uploads used the same parent in both delivery orders. In
+each round, one published and the other refreshed its parent and retried.
+The final snapshot matched the one-shot import of all eight simulated
+verdicts. The verifier read all 34 rows and the original partial snapshot.
+The replay collected zero independent verdicts.
+
+~~~bash
+python bench/replay_incremental_feedback.py trials.jsonl runs/incremental-replay
+~~~

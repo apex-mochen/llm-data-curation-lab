@@ -177,17 +177,28 @@ def test_batch_packets_merge_partial_verdicts_and_reject_conflicts_before_publis
     a["items"][0]["verdict"] = "helpful"
     b["items"][1]["verdict"] = "unhelpful"
 
+    first_release = apply_packet(output, a, snapshot_sha256=queue, extends_sha256=stage["baseline_sha256"])
+    assert first_release["review_counts"] == {"helpful": 1, "unhelpful": 0, "uncertain": 0, "pending": 1}
+    incremental = apply_packet(output, b, snapshot_sha256=queue, extends_sha256=first_release["repaired_sha256"])
+    with pytest.raises(ValueError, match="current release changed"):
+        apply_packet(output, b, snapshot_sha256=queue, extends_sha256=first_release["repaired_sha256"])
+    with ReleaseReader(output / "scores") as current:
+        assert current.manifest_sha256 == incremental["repaired_sha256"]
+
     report = apply_packet(output, a, b, snapshot_sha256=queue)
+    assert report == incremental
     assert report["review_counts"] == {"helpful": 1, "unhelpful": 1, "uncertain": 0, "pending": 0}
     assert apply_packet(output, b, blank, a, b, snapshot_sha256=queue) == report
 
     ledger_dir = output / "scores" / "decisions"
     ledgers = list(ledger_dir.glob("*.json"))
-    assert len(ledgers) == 1
+    assert len(ledgers) == 2
     conflict = copy.deepcopy(a)
     conflict["items"][0]["verdict"] = "unhelpful"
     with pytest.raises(ValueError, match="conflicting verdicts"):
         apply_packet(output, a, b, conflict, snapshot_sha256=queue)
+    with pytest.raises(ValueError, match="conflicting verdicts"):
+        apply_packet(output, conflict, snapshot_sha256=queue, extends_sha256=report["repaired_sha256"])
     tampered = copy.deepcopy(b)
     tampered["items"][1]["previous_actions"] = ["different material"]
     with pytest.raises(ValueError, match="review material changed"):
