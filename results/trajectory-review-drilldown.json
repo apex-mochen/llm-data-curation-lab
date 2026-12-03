@@ -1,0 +1,259 @@
+{
+  "verified_rows": 21,
+  "snapshot_sha256": "327e0749ae859a73498806b8f63ef6fdfbff138ea5f43397d9a9bb98d3cda942",
+  "review_counts": {
+    "helpful": 2,
+    "unhelpful": 3,
+    "uncertain": 0,
+    "pending": 16
+  },
+  "diagnostics": {
+    "by_baseline_verdict": {
+      "new_action": {
+        "pending": 10,
+        "label_corrected": 2,
+        "confirmed": 2
+      },
+      "repeated_action": {
+        "pending": 6,
+        "confirmed": 1
+      }
+    },
+    "cases": {
+      "gsm8k-test:1265": [
+        {
+          "step_id": "gsm8k-test:1265:turn:0",
+          "ordinal": 0,
+          "baseline_verdict": "new_action",
+          "baseline_label": "helpful",
+          "effective_label": "helpful",
+          "outcome": "pending",
+          "source": {
+            "dataset": "GSM8K",
+            "dataset_revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "dataset_row": 1265,
+            "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+            "rollout_row": 2,
+            "rollout_row_sha256": "40caebd28a0865095cd236bd8d6b442506a71156de41fe982a2cb1a9bdd91ca1",
+            "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+            "split": "test"
+          },
+          "action": "(4*6)*2",
+          "observation": "48",
+          "review": null
+        },
+        {
+          "step_id": "gsm8k-test:1265:turn:1",
+          "ordinal": 1,
+          "baseline_verdict": "new_action",
+          "baseline_label": "helpful",
+          "effective_label": "helpful",
+          "outcome": "pending",
+          "source": {
+            "dataset": "GSM8K",
+            "dataset_revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "dataset_row": 1265,
+            "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+            "rollout_row": 2,
+            "rollout_row_sha256": "40caebd28a0865095cd236bd8d6b442506a71156de41fe982a2cb1a9bdd91ca1",
+            "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+            "split": "test"
+          },
+          "action": "48/6",
+          "observation": "8",
+          "review": null
+        },
+        {
+          "step_id": "gsm8k-test:1265:turn:2",
+          "ordinal": 2,
+          "baseline_verdict": "new_action",
+          "baseline_label": "helpful",
+          "effective_label": "helpful",
+          "outcome": "pending",
+          "source": {
+            "dataset": "GSM8K",
+            "dataset_revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "dataset_row": 1265,
+            "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+            "rollout_row": 2,
+            "rollout_row_sha256": "40caebd28a0865095cd236bd8d6b442506a71156de41fe982a2cb1a9bdd91ca1",
+            "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+            "split": "test"
+          },
+          "action": "8*2",
+          "observation": "16",
+          "review": null
+        },
+        {
+          "step_id": "gsm8k-test:1265:turn:3",
+          "ordinal": 3,
+          "baseline_verdict": "new_action",
+          "baseline_label": "helpful",
+          "effective_label": "unhelpful",
+          "outcome": "label_corrected",
+          "source": {
+            "dataset": "GSM8K",
+            "dataset_revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "dataset_row": 1265,
+            "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+            "rollout_row": 2,
+            "rollout_row_sha256": "40caebd28a0865095cd236bd8d6b442506a71156de41fe982a2cb1a9bdd91ca1",
+            "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+            "split": "test"
+          },
+          "action": "16/6",
+          "observation": "8/3",
+          "review": {
+            "review_id": "R03",
+            "reviewer": {
+              "name": "Codex",
+              "kind": "ai",
+              "heuristic_visible": true
+            },
+            "queue_sha256": "c624685c4e0943ef00898d435e0eeee8b44e3c60a2f14f498fc8a81b66ccbbbd",
+            "assignment_sha256": "7c76ae17a9fc5d8d4c4342a6c7aadeb810de848cee6f8ac0a20baceed7cbdc68",
+            "rubric_notes_sha256": "0b297ae1fcf76b644bec280b30412235937499bc58db749a3dc95280493785c1"
+          }
+        },
+        {
+          "step_id": "gsm8k-test:1265:turn:4",
+          "ordinal": 4,
+          "baseline_verdict": "new_action",
+          "baseline_label": "helpful",
+          "effective_label": "helpful",
+          "outcome": "pending",
+          "source": {
+            "dataset": "GSM8K",
+            "dataset_revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "dataset_row": 1265,
+            "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+            "rollout_row": 2,
+            "rollout_row_sha256": "40caebd28a0865095cd236bd8d6b442506a71156de41fe982a2cb1a9bdd91ca1",
+            "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+            "split": "test"
+          },
+          "action": "8/3",
+          "observation": "8/3",
+          "review": null
+        }
+      ],
+      "gsm8k-test:866": [
+        {
+          "step_id": "gsm8k-test:866:turn:0",
+          "ordinal": 11,
+          "baseline_verdict": "new_action",
+          "baseline_label": "helpful",
+          "effective_label": "helpful",
+          "outcome": "pending",
+          "source": {
+            "dataset": "GSM8K",
+            "dataset_revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "dataset_row": 866,
+            "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+            "rollout_row": 15,
+            "rollout_row_sha256": "c79a5ef5dc82e671f7eb2eecb51a74d36853131c8761555a90d9676aa22b8559",
+            "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+            "split": "test"
+          },
+          "action": "(85-(25+12))",
+          "observation": "48",
+          "review": null
+        },
+        {
+          "step_id": "gsm8k-test:866:turn:1",
+          "ordinal": 12,
+          "baseline_verdict": "new_action",
+          "baseline_label": "helpful",
+          "effective_label": "helpful",
+          "outcome": "pending",
+          "source": {
+            "dataset": "GSM8K",
+            "dataset_revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "dataset_row": 866,
+            "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+            "rollout_row": 15,
+            "rollout_row_sha256": "c79a5ef5dc82e671f7eb2eecb51a74d36853131c8761555a90d9676aa22b8559",
+            "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+            "split": "test"
+          },
+          "action": "(48+12)",
+          "observation": "60",
+          "review": null
+        },
+        {
+          "step_id": "gsm8k-test:866:turn:2",
+          "ordinal": 13,
+          "baseline_verdict": "new_action",
+          "baseline_label": "helpful",
+          "effective_label": "helpful",
+          "outcome": "pending",
+          "source": {
+            "dataset": "GSM8K",
+            "dataset_revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "dataset_row": 866,
+            "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+            "rollout_row": 15,
+            "rollout_row_sha256": "c79a5ef5dc82e671f7eb2eecb51a74d36853131c8761555a90d9676aa22b8559",
+            "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+            "split": "test"
+          },
+          "action": "(60-12)",
+          "observation": "48",
+          "review": null
+        },
+        {
+          "step_id": "gsm8k-test:866:turn:3",
+          "ordinal": 14,
+          "baseline_verdict": "new_action",
+          "baseline_label": "helpful",
+          "effective_label": "helpful",
+          "outcome": "pending",
+          "source": {
+            "dataset": "GSM8K",
+            "dataset_revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "dataset_row": 866,
+            "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+            "rollout_row": 15,
+            "rollout_row_sha256": "c79a5ef5dc82e671f7eb2eecb51a74d36853131c8761555a90d9676aa22b8559",
+            "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+            "split": "test"
+          },
+          "action": "(48+25)",
+          "observation": "73",
+          "review": null
+        },
+        {
+          "step_id": "gsm8k-test:866:turn:4",
+          "ordinal": 15,
+          "baseline_verdict": "new_action",
+          "baseline_label": "helpful",
+          "effective_label": "unhelpful",
+          "outcome": "label_corrected",
+          "source": {
+            "dataset": "GSM8K",
+            "dataset_revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+            "dataset_row": 866,
+            "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+            "rollout_row": 15,
+            "rollout_row_sha256": "c79a5ef5dc82e671f7eb2eecb51a74d36853131c8761555a90d9676aa22b8559",
+            "rollouts_sha256": "b04f1903be5fa6384c9019596db90e3943774b6fa0e12eda0b379e657aeb6141",
+            "split": "test"
+          },
+          "action": "(73-25)",
+          "observation": "48",
+          "review": {
+            "review_id": "R04",
+            "reviewer": {
+              "name": "Codex",
+              "kind": "ai",
+              "heuristic_visible": true
+            },
+            "queue_sha256": "c624685c4e0943ef00898d435e0eeee8b44e3c60a2f14f498fc8a81b66ccbbbd",
+            "assignment_sha256": "afa04b1260139bf4e2dfeb6f96e970f45ff14152865b6ac054d839a2a98ea80a",
+            "rubric_notes_sha256": "0b297ae1fcf76b644bec280b30412235937499bc58db749a3dc95280493785c1"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -232,3 +232,26 @@ def test_export_rejects_corrupted_copied_ledger_before_activation(tmp_path):
     with pytest.raises(ValueError, match="ledger failed SHA-256"):
         export_trajectory_repair(output, portable, repaired_sha256=old["manifest_sha256"])
     assert not portable.exists()
+
+
+def test_drilldown_distinguishes_corrected_and_pending_steps(tmp_path):
+    bundle, output = tmp_path / "bundle", tmp_path / "output"
+    write_bundle(bundle)
+    report = replay_trajectory_bundle(bundle, output)
+    options = {
+        "queue": output / "review",
+        "queue_sha256": report["after"]["provenance"]["queue_sha256"],
+        "baseline_sha256": report["before"]["manifest_sha256"],
+        "repaired_sha256": report["after"]["manifest_sha256"],
+    }
+    diagnostics = verify_trajectory_repair(output / "scores", case_ids=["a", "b"], **options)["diagnostics"]
+    assert diagnostics["by_baseline_verdict"] == {"unspecified": {"label_corrected": 1, "pending": 1}}
+    corrected, pending = (diagnostics["cases"][key][0] for key in ("a", "b"))
+    assert corrected["outcome"] == "label_corrected"
+    assert corrected["review"]["review_id"] == "R01"
+    assert corrected["source"] == {"split": "test", "rollouts_sha256": "source"}
+    assert pending["effective_label"] == "helpful"
+    assert pending["outcome"] == "pending" and pending["review"] is None
+    assert verify_trajectory_repair(output / "scores", case_ids=[], **options)["diagnostics"]["cases"] == {}
+    with pytest.raises(ValueError, match="case IDs absent"):
+        verify_trajectory_repair(output / "scores", case_ids=["unknown"], **options)

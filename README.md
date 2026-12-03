@@ -753,3 +753,16 @@ Both releases from the [GSM8K portability check](results/portable-trajectory-rep
 verified all 21 scored steps using only their exported files and pinned hashes.
 The older release carries its five decisions even after a newer two-decision
 release becomes current. Each export contains one decision ledger.
+
+### Trace a label correction to its source
+
+Add `--diagnostics` to the verification command to count pending,
+confirmed, corrected, and uncertainty-related steps by the original
+scoring reason. Add `--case-id gsm8k-test:1265` to inspect the ordered
+steps for that case, including the calculator action and observation,
+source row and hash, and the bound review decision when one exists.
+
+The [archived GSM8K audit](results/trajectory-review-drilldown.json) verified
+all 21 steps and found two corrections under the original new-action rule.
+The original five decisions were made by Codex. This example shows where
+the reviewer disagreed with the heuristic on those cases.

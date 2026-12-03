@@ -15,6 +15,10 @@ if __name__ == "__main__":
     parser.add_argument("--queue", required=True, help="review queue manifest digest")
     parser.add_argument("--repaired", required=True, help="repaired manifest digest")
     parser.add_argument("--decisions", type=Path, help="external decisions file for a legacy snapshot")
+    parser.add_argument(
+        "--diagnostics", action="store_true", help="group review outcomes by the original scoring reason"
+    )
+    parser.add_argument("--case-id", action="append", help="show the ordered steps and lineage for a case")
     args = parser.parse_args()
     score_root = args.release / "scores"
     decisions_path = args.decisions
@@ -30,5 +34,6 @@ if __name__ == "__main__":
         queue_sha256=args.queue,
         baseline_sha256=args.baseline,
         repaired_sha256=args.repaired,
+        case_ids=(args.case_id or []) if args.diagnostics or args.case_id else None,
     )
     print(json.dumps(result, indent=2))

@@ -5,6 +5,7 @@ import json
 import os
 import re
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from .release import ReleaseReader, ReleaseWriter, _publication_lock
@@ -112,7 +113,46 @@ def apply_trajectory_reviews(scores, decisions, *, queue, queue_sha256, baseline
     return after, reconciled["counts"]
 
 
-def verify_trajectory_repair(scores, decisions=None, *, queue, queue_sha256, baseline_sha256, repaired_sha256):
+def _review_diagnostics(rows, decisions, case_ids):
+    requested = set(case_ids)
+    by_reason = {}
+    cases = {}
+    for row, decision in zip(rows, decisions, strict=True):
+        reason = row.get("baseline_verdict", "unspecified")
+        verdict = decision["verdict"]
+        if verdict is None:
+            outcome = "pending"
+        elif verdict == row["baseline_label"]:
+            outcome = "confirmed"
+        elif verdict == "uncertain" or row["baseline_label"] == "uncertain":
+            outcome = "uncertainty_changed"
+        else:
+            outcome = "label_corrected"
+        by_reason.setdefault(reason, Counter())[outcome] += 1
+        case_id = row.get("case_id", row["id"])
+        if case_id in requested:
+            cases.setdefault(case_id, []).append(
+                {
+                    "step_id": row["id"],
+                    "ordinal": decision["ordinal"],
+                    "baseline_verdict": reason,
+                    "baseline_label": row["baseline_label"],
+                    "effective_label": row["effective_label"],
+                    "outcome": outcome,
+                    "source": row["source"],
+                    "action": row.get("action"),
+                    "observation": row.get("observation"),
+                    "review": row.get("review"),
+                }
+            )
+    if missing := requested.difference(cases):
+        raise ValueError(f"case IDs absent from the repaired snapshot: {', '.join(sorted(missing))}")
+    return {"by_baseline_verdict": by_reason, "cases": cases}
+
+
+def verify_trajectory_repair(
+    scores, decisions=None, *, queue, queue_sha256, baseline_sha256, repaired_sha256, case_ids=None
+):
     """Verify the repaired snapshot with its pinned decisions or a legacy external ledger."""
     if not all((queue_sha256, baseline_sha256, repaired_sha256)):
         raise ValueError("baseline, queue and repaired snapshot digests are required")
@@ -149,11 +189,14 @@ def verify_trajectory_repair(scores, decisions=None, *, queue, queue_sha256, bas
         for ordinal, (actual, row) in enumerate(zip(reader, rows, strict=True)):
             if actual != _line(row).encode("utf8"):
                 raise ValueError(f"repaired row {ordinal} differs from the replayed decision")
-    return {
+    result = {
         "verified_rows": len(rows),
         "snapshot_sha256": repaired_sha256,
         "review_counts": reconciled["counts"],
     }
+    if case_ids is not None:
+        result["diagnostics"] = _review_diagnostics(rows, reconciled["decisions"], case_ids)
+    return result
 
 
 def replay_trajectory_bundle(bundle, output):
