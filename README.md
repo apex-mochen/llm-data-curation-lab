@@ -966,3 +966,31 @@ python -m curation_lab.ade_selection trace releases \
 
 To replay and verify both publications, run
 `python -m bench.replay_ade_selection BUNDLE runs/ade-lineage --bundle-sha256 BUNDLE_SHA`.
+
+### Stage a syntax repair against the verified selection
+
+The [Python label audit](https://github.com/apex-mochen/stem-data-lab/tree/39274d84db0493389d30efc6b9e531ca267f81d0/experiments/ade-native-token-budget#check-python-syntax-in-retained-labels)
+found one invalid Python target in the seed-27 matched pack. The new
+candidate changes exactly two selection positions and keeps the token and
+label budgets. Curation Lab reuses the existing parent pack by digest.
+It checks the parent order and the Engine data and label fingerprints
+before publishing the repair. The parent comparison remains readable.
+
+Stage the original comparison in `releases` first. Copy the generated
+`syntax-repair.json` into the repair bundle as `matched.json`, the syntax
+audit as `syntax-audit.json`, and the native repair handoff receipt as
+`native.json`. Reuse the original pool, source map, and row receipts.
+Use the [syntax repair pins](results/ade-syntax-repair-inputs.json) as
+`bundle.json`.
+
+```bash
+python -m curation_lab.ade_selection stage REPAIR_BUNDLE releases \
+  --bundle-sha256 3d9d33d8a8fdc941fd3f8c9c1053a6f461a80386fee0f7e814688e0f9dbdd764
+
+python -m curation_lab.ade_selection trace releases \
+  --snapshot fd018030aa5da2795517c6f499a53385f54be52a1947eea528b15f7c49f13695 \
+  --seed 27
+```
+
+The [native pack and snapshot receipt](results/ade-syntax-repair.json)
+records the old and new pack digests and the exchanged IDs.

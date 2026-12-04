@@ -79,7 +79,7 @@ def _publish(root, rows, provenance):
     return writer.manifest_sha256
 
 
-def _validate_case(case, native, row_receipts):
+def _validate_case(case, native, row_receipts, *, syntax_repair=False):
     before, after = (case[arm] for arm in ("baseline", "matched"))
     if not before or len(set(before)) != len(before) or len(set(after)) != len(after):
         raise ValueError("selection contains an empty arm or duplicate candidates")
@@ -103,9 +103,9 @@ def _validate_case(case, native, row_receipts):
         right = _summarize([row_receipts[key] for key in pair["added"]])
         if (
             any(left[field] != right[field] for field in FIXED_FIELDS)
-            or left["complete_targets"] != 1
+            or left["complete_targets"] != (2 if syntax_repair else 1)
             or right["complete_targets"] != 2
-            or left["expected_cutoff"] < 1
+            or (left["expected_cutoff"] != 0 if syntax_repair else left["expected_cutoff"] < 1)
             or right["expected_cutoff"] != 0
         ):
             raise ValueError("an exchange violates the token or target constraints")
@@ -114,6 +114,39 @@ def _validate_case(case, native, row_receipts):
         if actual != case[budget] or actual != native[arm]["totals"]:
             raise ValueError(f"{arm} budgets disagree with the native handoff")
     return removed, added
+
+
+def _verify_syntax_repair(case, native, audited):
+    if case["exchanges"] != [audited["exchange"]] or native["baseline"]["totals"] != native["matched"]["totals"]:
+        raise ValueError("syntax repair differs from the audited fixed-budget exchange")
+    before = native["baseline"]["python_labels"]
+    after = native["matched"]["python_labels"]
+    if before != audited["matched"] or after != audited["syntax_repair"] or before.get("syntax_error") != 1:
+        raise ValueError("syntax repair differs from the decoded label audit")
+    expected = before.copy()
+    del expected["syntax_error"]
+    expected["syntax_ok"] = expected.get("syntax_ok", 0) + 1
+    if after != expected or sum(expected.values()) != len(case["baseline"]):
+        raise ValueError("syntax repair changes statuses beyond the one verified error")
+
+
+def _parent_arms(root, snapshot, pool_sha256, cases, handoff):
+    with ReleaseReader(root / "comparisons", snapshot_sha256=snapshot) as reader:
+        if reader.provenance.get("format") != FORMAT or reader.provenance.get("pool_sha256") != pool_sha256:
+            raise ValueError("syntax repair parent uses a different comparison or candidate pool")
+        previous = {row["id"]: row["arms"]["matched"] for row in map(json.loads, reader)}
+    parents = {}
+    for seed, case in cases.items():
+        original = previous[seed]
+        baseline = handoff[seed]["baseline"]
+        for field in ("ordered_native_sha256", "data_sha256"):
+            if original[field] != baseline[field]:
+                raise ValueError("syntax repair baseline differs from the prior native pack")
+        with ReleaseReader(root / "packs", snapshot_sha256=original["manifest_sha256"]) as reader:
+            if [row["id"] for row in map(json.loads, reader)] != case["baseline"]:
+                raise ValueError("syntax repair baseline order differs from the prior pack")
+        parents[seed] = original["manifest_sha256"]
+    return parents
 
 
 def stage(bundle, output, *, bundle_sha256):
@@ -127,6 +160,10 @@ def stage(bundle, output, *, bundle_sha256):
     selection = load("matched.json")
     handoff = load("native.json")
     meta = load("input.json")
+    parent_snapshot = pins.get("parent_comparison_sha256")
+    if ("syntax-audit.json" in pins) != (parent_snapshot is not None):
+        raise ValueError("syntax repair requires both an audit and a prior selection snapshot")
+    syntax_audit = load("syntax-audit.json") if parent_snapshot is not None else None
     source_sha256 = pins["pool.jsonl"]
     cases = selection["seeds"]
     if (
@@ -169,7 +206,11 @@ def stage(bundle, output, *, bundle_sha256):
     if not wanted <= rows.keys():
         raise ValueError("selection refers to an unknown native receipt")
     sources = _pool_sources(root / "pool.jsonl", meta, source_sha256, wanted)
-    changes = {seed: _validate_case(case, handoff["checked"][seed], rows) for seed, case in cases.items()}
+    syntax_repair = syntax_audit is not None
+    changes = {
+        seed: _validate_case(case, handoff["checked"][seed], rows, syntax_repair=syntax_repair)
+        for seed, case in cases.items()
+    }
     provenance = {
         "format": FORMAT,
         "bundle_sha256": bundle_sha256,
@@ -182,13 +223,25 @@ def stage(bundle, output, *, bundle_sha256):
         "pool_native_sha256": selection["pool_native_sha256"],
     }
     packs_root = Path(output) / "packs"
+    parents = {}
+    if syntax_repair:
+        parents = _parent_arms(Path(output), parent_snapshot, source_sha256, cases, handoff["checked"])
+        for seed, case in cases.items():
+            _verify_syntax_repair(case, handoff["checked"][seed], syntax_audit["seeds"][seed])
+        provenance.update(
+            parent_comparison_sha256=parent_snapshot,
+            syntax_audit_sha256=pins["syntax-audit.json"],
+        )
     comparisons = []
     for seed, case in sorted(cases.items()):
         arms = {}
         for arm in ("baseline", "matched"):
             native = handoff["checked"][seed][arm]
-            records = ({"id": key, **sources[key], **rows[key]} for key in case[arm])
-            manifest_digest = _publish(packs_root, records, {**provenance, "seed": seed, "arm": arm, **native})
+            if arm == "baseline" and syntax_repair:
+                manifest_digest = parents[seed]
+            else:
+                records = ({"id": key, **sources[key], **rows[key]} for key in case[arm])
+                manifest_digest = _publish(packs_root, records, {**provenance, "seed": seed, "arm": arm, **native})
             arms[arm] = {**native, "manifest_sha256": manifest_digest}
         removed, added = changes[seed]
         comparisons.append(

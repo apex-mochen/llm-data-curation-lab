@@ -17,14 +17,14 @@ def _write(path, value):
 def fixture(tmp_path):
     bundle = tmp_path / "bundle"
     bundle.mkdir()
-    keys = [f"openthoughts-{i:04d}" for i in range(5)]
-    pool = b"".join(json.dumps({"row": i}).encode() + b"\n" for i in range(5))
+    keys = [f"openthoughts-{i:04d}" for i in range(7)]
+    pool = b"".join(json.dumps({"row": i}).encode() + b"\n" for i in range(len(keys)))
     (bundle / "pool.jsonl").write_bytes(pool)
     pool_sha = sha256(pool).hexdigest()
     meta = {
         "pool_sha256": pool_sha,
-        "pool_rows": 5,
-        "source_ordered_ordinals": [2, 5, 7, 8, 12],
+        "pool_rows": len(keys),
+        "source_ordered_ordinals": [2, 5, 7, 8, 12, 13, 14],
         "source_shard_row_count": 20,
         "source_shard": "test.parquet",
         "source_shard_sha256": "a" * 64,
@@ -39,7 +39,7 @@ def fixture(tmp_path):
             "terminal_eos": i != 0,
             "native_row_sha256": sha256(key.encode()).hexdigest(),
         }
-        for i, (key, length) in enumerate(zip(keys, [4096, 1024, 4000, 1120, 2048], strict=True))
+        for i, (key, length) in enumerate(zip(keys, [4096, 1024, 4000, 1120, 2048, 4016, 1104], strict=True))
     }
     rows_data = b"".join(json.dumps(dict(row, candidate_id=key)).encode() + b"\n" for key, row in rows.items())
     (bundle / "rows.jsonl").write_bytes(rows_data)
@@ -66,7 +66,7 @@ def fixture(tmp_path):
         "checked": {
             "13": {
                 "baseline": {"totals": before_budget, "ordered_native_sha256": "d" * 64},
-                "matched": {"totals": after_budget, "ordered_native_sha256": "e" * 64},
+                "matched": {"totals": after_budget, "ordered_native_sha256": "e" * 64, "data_sha256": "a" * 64},
             }
         },
     }
@@ -83,6 +83,7 @@ def fixture(tmp_path):
 
 def test_staged_comparison_preserves_lineage_and_surviving_positions(fixture, tmp_path):
     bundle, pins, keys = fixture
+    keys = keys[:5]
     bundle_sha = _write(bundle / "bundle.json", pins)
     output = tmp_path / "output"
     first = stage(bundle, output, bundle_sha256=bundle_sha)
@@ -124,3 +125,47 @@ def test_rejects_stale_pool_and_undeclared_reordering(fixture, tmp_path):
     with pytest.raises(ValueError, match="position outside"):
         stage(bundle, output, bundle_sha256=bundle_sha)
     assert not output.exists()
+
+
+def test_syntax_repair_reuses_verified_parent_and_rejects_a_different_handoff(fixture, tmp_path):
+    bundle, pins, keys = fixture
+    output = tmp_path / "output"
+    initial = stage(bundle, output, bundle_sha256=_write(bundle / "bundle.json", pins))
+    parent = initial["seeds"][0]["arms"]["matched"]
+    selection = json.loads((bundle / "matched.json").read_bytes())
+    case = selection["seeds"]["13"]
+    exchange = {"removed": [keys[2], keys[3]], "added": keys[5:]}
+    case.update(
+        baseline=case["matched"],
+        matched=[*exchange["added"], keys[4]],
+        before=case["after"],
+        exchanges=[exchange],
+    )
+    native = json.loads((bundle / "native.json").read_bytes())
+    old_status = {"syntax_error": 1, "syntax_ok": 2}
+    new_status = {"syntax_ok": 3}
+    previous = {**native["checked"]["13"]["matched"], "python_labels": old_status}
+    native["checked"]["13"] = {
+        "baseline": previous,
+        "matched": {**previous, "ordered_native_sha256": "1" * 64, "python_labels": new_status},
+    }
+    audit = {"seeds": {"13": {"exchange": exchange, "matched": old_status, "syntax_repair": new_status}}}
+    pins.update(
+        parent_comparison_sha256=initial["snapshot_sha256"],
+        **{
+            "matched.json": _write(bundle / "matched.json", selection),
+            "native.json": _write(bundle / "native.json", native),
+            "syntax-audit.json": _write(bundle / "syntax-audit.json", audit),
+        },
+    )
+    repaired = stage(bundle, output, bundle_sha256=_write(bundle / "bundle.json", pins))
+    assert repaired["seeds"][0]["arms"]["baseline"]["manifest_sha256"] == parent["manifest_sha256"]
+    assert trace(output, snapshot_sha256=repaired["snapshot_sha256"], seed="13")["counts"] == {
+        "removed": 2,
+        "added": 2,
+    }
+    wrong_native = {**previous, "data_sha256": "2" * 64}
+    native["checked"]["13"]["baseline"] = wrong_native
+    pins["native.json"] = _write(bundle / "native.json", native)
+    with pytest.raises(ValueError, match="prior native pack"):
+        stage(bundle, output, bundle_sha256=_write(bundle / "bundle.json", pins))
