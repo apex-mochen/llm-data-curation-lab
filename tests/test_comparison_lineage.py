@@ -6,6 +6,8 @@ import pytest
 
 from curation_lab.comparison_lineage import FORMAT, stage_comparison, trace_comparison
 from curation_lab.comparison_feedback import apply_packets, export_packet, trace_feedback
+from curation_lab.release import ReleaseWriter
+from curation_lab.training_repair import stage_repair, trace_repair
 
 
 def example():
@@ -48,6 +50,70 @@ def write_bundle(path, bundle):
     data = json.dumps(bundle, sort_keys=True).encode()
     path.write_bytes(data)
     return hashlib.sha256(data).hexdigest()
+
+
+def test_stage_teacher_notes_in_the_original_training_order(tmp_path):
+    root, teacher = tmp_path / "comparison", tmp_path / "teacher"
+    bundle = example()
+    first_row = bundle["training_packs"]["first"]["rows"][0]
+    first_row["source"].update(row=9, split_sha256="official-train", rollout_sha256="model-rollouts")
+    first_row["training_example"] = {
+        "conversations": [{"from": "user", "value": "Calculate 2*3+1."}, {"from": "assistant", "value": "#### 9"}]
+    }
+    path = tmp_path / "bundle.json"
+    staged = stage_comparison(path, root, bundle_sha256=write_bundle(path, bundle))
+    origin = {"comparison_sha256": staged["comparison_sha256"], "reviewer": "test", "source": "simulation"}
+    packet = export_packet(root, **origin)
+    packet["items"][0]["verdicts"] = {"A": "correct", "B": "wrong_final"}
+    receipt = apply_packets(root, [packet], **origin)
+    source = {
+        "purpose": "teacher-reference-repair",
+        "source_rollouts_sha256": "model-rollouts",
+        "train_sha256": "official-train",
+    }
+    repair = {
+        "id": "a",
+        "source": {"row": 9, "split": "train", "sha256": "official-train"},
+        "question": "Calculate 2*3+1.",
+        "previous_final": "9",
+        "final": "7",
+        "steps": [
+            {"action": "CALC", "argument": "2*3", "observed": "6"},
+            {"action": "CALC", "argument": "6+1", "observed": "7"},
+        ],
+    }
+
+    def publish(record):
+        with ReleaseWriter(teacher, 1, source, activate=False) as writer:
+            writer.write(json.dumps(record) + "\n")
+        return writer.manifest_sha256
+
+    kwargs = dict(
+        case_id="pair", feedback={**origin, "receipt_sha256": receipt["receipt_sha256"]}, arm="first", sample_ids=["a"]
+    )
+    snapshot = publish(repair)
+    result = stage_repair(root, teacher, teacher_sha256=snapshot, **kwargs)
+    assert stage_repair(root, teacher, teacher_sha256=snapshot, **kwargs) == result
+    traced = trace_repair(root, teacher, candidate_sha256=result["candidate_sha256"], sample_id="a")
+    [change] = traced["training"]["changes"]
+    assert not change["moved"] and change["status"] == "modified"
+    before = change["before"]["record"]["training_example"]["conversations"]
+    after = change["after"]["record"]["training_example"]["conversations"]
+    assert before[1]["value"] == "#### 9" and after[1]["value"] == "#### 7"
+    assert after[0]["value"].endswith("Calculator result: 6.")
+    assert result["corrected_target_ids"] == ["a"]
+    assert traced["teacher_evidence"] == repair
+    assert traced["review_context"]["feedback"]["source"] == "simulation"
+    assert not (root / "training" / "manifest.json").exists()
+
+    previous = sorted((root / "training" / "snapshots").iterdir())
+    wrong_target = {**repair, "previous_final": "8"}
+    with pytest.raises(ValueError, match="disagrees with the previous target"):
+        stage_repair(root, teacher, teacher_sha256=publish(wrong_target), **kwargs)
+    repair["steps"][0]["observed"] = "7"
+    with pytest.raises(ValueError, match="unverifiable observation"):
+        stage_repair(root, teacher, teacher_sha256=publish(repair), **kwargs)
+    assert sorted((root / "training" / "snapshots").iterdir()) == previous
 
 
 def test_staged_comparison_keeps_blind_context_and_retained_training_versions(tmp_path):
