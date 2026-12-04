@@ -751,6 +751,25 @@ Tracing returns both prediction and adapter identities, ordered pack membership,
 
 The [STEM Data Lab refill comparison](https://github.com/apex-mochen/stem-data-lab/tree/a833f4909cfecb18b033fdd1594c6cbcb9ba4eea/experiments/ade-matched-llamafactory/refill/sft) supplied 16 changed-outcome cases and eight controls. Two independent staging runs yielded the same comparison digest and verified the 48 evaluation-to-run links and 35 training sources. The records contain automated evaluation outcomes. Independent human judgments are still pending.
 
+### Archive returned A/B verdicts
+
+Export a packet for a specific reviewer and comparison, then fill either response verdict while leaving the question, outputs, and assignment hashes intact. A `null` verdict records an open response. Pass the previous receipt to extend a partial return. The publisher rejects conflicting verdicts and stale updates, and retrying the same completed update yields the same digest.
+
+```bash
+python -m curation_lab.comparison_feedback runs/comparison \
+  --comparison "$COMPARISON_SHA256" --reviewer "$REVIEWER_ID" --source human export blind.json
+python -m curation_lab.comparison_feedback runs/comparison \
+  --comparison "$COMPARISON_SHA256" --reviewer "$REVIEWER_ID" --source human apply part-one.json
+python -m curation_lab.comparison_feedback runs/comparison \
+  --comparison "$COMPARISON_SHA256" --reviewer "$REVIEWER_ID" --source human \
+  apply part-two.json --extend "$FIRST_RECEIPT_SHA256"
+python -m curation_lab.comparison_feedback runs/comparison \
+  --comparison "$COMPARISON_SHA256" --reviewer "$REVIEWER_ID" --source human \
+  trace "$REVIEW_ID" --receipt "$RECEIPT_SHA256" --training-id "$TRAINING_ID"
+```
+
+The trace shows each returned judgement alongside the recorded model score and the pinned training lineage. Each source and reviewer has a separate receipt history. Use `--source simulation` for validation runs. The source records the origin declared by the submitter. A receipt does not change the original scores or training data.
+
 ### Stage a blind queue from a controlled feedback replay
 
 The [STEM Data Lab intervention](https://github.com/apex-mochen/stem-data-lab/blob/bfdd022c57bf25fe080e7c4d4f2da75781863a52/README.md#can-a-valid-tool-response-carry-the-wrong-number)

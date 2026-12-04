@@ -1,9 +1,11 @@
 import hashlib
 import json
+from copy import deepcopy
 
 import pytest
 
 from curation_lab.comparison_lineage import FORMAT, stage_comparison, trace_comparison
+from curation_lab.comparison_feedback import apply_packets, export_packet, trace_feedback
 
 
 def example():
@@ -79,3 +81,51 @@ def test_staging_rejects_stale_or_mixed_evidence_before_publication(tmp_path):
     with pytest.raises(ValueError, match="uses the wrong run"):
         stage_comparison(path, root, bundle_sha256=changed)
     assert not root.exists()
+
+
+def test_returned_packets_merge_responses_and_preserve_the_prior_receipt(tmp_path):
+    path = tmp_path / "bundle.json"
+    root = tmp_path / "comparison"
+    staged = stage_comparison(path, root, bundle_sha256=write_bundle(path, example()))
+    origin = {"comparison_sha256": staged["comparison_sha256"], "reviewer": "unit-test", "source": "simulation"}
+    blank = export_packet(root, **origin)
+    assert set(blank["items"][0]) == {"id", "assignment_sha256", "question", "responses", "verdicts"}
+    part_a, part_b = deepcopy(blank), deepcopy(blank)
+    part_a["items"][0]["verdicts"]["A"] = "correct"
+    part_b["items"][0]["verdicts"]["B"] = "wrong_final"
+    initial = apply_packets(root, [part_a], **origin)
+    assert initial["reviewed_pairs"] == 0 and initial["reviewed_responses"] == 1
+    after = apply_packets(root, [part_b], **origin, extends_sha256=initial["receipt_sha256"])
+    assert after["reviewed_pairs"] == 1 and after["reviewed_responses"] == 2
+    assert apply_packets(root, [part_b], **origin, extends_sha256=initial["receipt_sha256"]) == after
+    old = trace_feedback(root, "pair", **origin, receipt_sha256=initial["receipt_sha256"])
+    current = trace_feedback(root, "pair", **origin, receipt_sha256=after["receipt_sha256"], training_ids=["b"])
+    assert old["feedback"]["verdicts"] == {"A": "correct", "B": None}
+    assert current["feedback"]["verdicts"] == {"A": "correct", "B": "wrong_final"}
+    assert current["evidence"]["arms"] == {"A": "second", "B": "first"}
+    assert current["training_sources"][0]["sample_id"] == "b"
+    with pytest.raises(FileNotFoundError):
+        trace_feedback(root, "pair", **{**origin, "source": "human"}, receipt_sha256=after["receipt_sha256"])
+    with pytest.raises(ValueError, match="current release changed"):
+        apply_packets(root, [part_a], **origin)
+
+
+def test_returned_packets_reject_wrong_source_tampering_and_conflicts(tmp_path):
+    path = tmp_path / "bundle.json"
+    root = tmp_path / "comparison"
+    staged = stage_comparison(path, root, bundle_sha256=write_bundle(path, example()))
+    origin = {"comparison_sha256": staged["comparison_sha256"], "reviewer": "unit-test", "source": "simulation"}
+    blank = export_packet(root, **origin)
+    changed = deepcopy(blank)
+    changed["items"][0]["responses"]["A"]["text"] = "replaced output"
+    changed["items"][0]["verdicts"]["A"] = "correct"
+    with pytest.raises(ValueError, match="assignment was changed"):
+        apply_packets(root, [changed], **origin)
+    with pytest.raises(ValueError, match="packet metadata"):
+        apply_packets(root, [changed], **{**origin, "source": "human"})
+    part_a, conflict = deepcopy(blank), deepcopy(blank)
+    part_a["items"][0]["verdicts"]["A"] = "correct"
+    conflict["items"][0]["verdicts"]["A"] = "wrong_final"
+    with pytest.raises(ValueError, match="conflicting verdict"):
+        apply_packets(root, [part_a, conflict], **origin)
+    assert not (root / "returned").exists()
