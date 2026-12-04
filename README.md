@@ -1022,3 +1022,44 @@ same source and pool results.
 ```bash
 python -m bench.replay_ade_source releases "$SHARD" BUNDLE/pool.jsonl BUNDLE/input.json
 ```
+
+### Trace several selections from one Parquet shard
+
+Use `trace-many` to check several seeds or snapshot versions together. It
+requires a shared source shard and pool. The command hashes the shard once,
+reads the union of requested source rows, and checks every normalized record
+against its own historical fingerprint. Reports preserve request order and
+include the same positions and source evidence as individual traces.
+
+Save the comparison requests in `trace-requests.json`.
+
+```json
+[
+  {"snapshot_sha256": "5b3d25ca67bea2d616d975efb8ef27a5d35c7cf06083a577800f8d96bdda1652", "seed": "27"},
+  {"snapshot_sha256": "fd018030aa5da2795517c6f499a53385f54be52a1947eea528b15f7c49f13695", "seed": "27", "sample_ids": ["openthoughts-1174", "openthoughts-3646"]}
+]
+```
+
+```bash
+python -m curation_lab.ade_selection trace-many releases trace-requests.json --source-shard "$SHARD"
+```
+
+Omit `sample_ids` to trace the declared exchanges for that comparison. A
+source or pool mismatch fails the entire request before any report is printed.
+
+On the frozen OpenThoughts comparison and syntax repair, four reports
+covering 3,072 historical training positions and 1,054 distinct source rows
+were byte-identical to sequential tracing. Across three paired Windows CPU
+runs the median end-to-end time was 3.33 seconds sequentially and 1.89 seconds
+in a batch. The digest pass read 1,000,451,380 bytes sequentially and
+250,112,845 bytes in a batch. Median peak working set was 369.94 MiB and
+312.05 MiB respectively. The [paired measurements](results/ade-source-batch.json)
+include fresh process startup, the source verification and trace, JSON output,
+and its final digest. The source shard and releases were local files.
+
+```bash
+python -m bench.replay_ade_source_batch \
+  --baseline "$BASELINE" --candidate "$CANDIDATE" \
+  --releases releases --shard "$SHARD" --results results \
+  --out runs/ade-source-batch --pairs 3
+```

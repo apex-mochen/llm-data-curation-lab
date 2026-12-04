@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import re
 
-from .openthoughts_source import attach_source_rows
+from .openthoughts_source import attach_source_rows, attach_source_rows_many
 from .release import ReleaseReader, ReleaseWriter
 from .release_diff import compare_release_samples
 
@@ -273,6 +273,34 @@ def trace(directory, *, snapshot_sha256, seed, sample_ids=(), source_shard=None)
     return attach_source_rows(result, source_shard) if source_shard is not None else result
 
 
+def trace_many(directory, requests, *, source_shard):
+    """Trace ordered snapshot/seed requests against one verified source shard."""
+    if not isinstance(requests, list) or not requests:
+        raise ValueError("trace requests must be a nonempty JSON array")
+
+    reports = []
+    for request in requests:
+        if not isinstance(request, dict) or request.keys() - {"snapshot_sha256", "seed", "sample_ids"}:
+            raise ValueError("each trace request needs a snapshot_sha256, a seed, and optional sample_ids")
+        snapshot = request.get("snapshot_sha256")
+        seed = request.get("seed")
+        ids = request.get("sample_ids", [])
+        if (
+            not isinstance(snapshot, str)
+            or not snapshot
+            or not isinstance(seed, str)
+            or not seed
+            or not isinstance(ids, list)
+            or any(not isinstance(item, str) or not item for item in ids)
+        ):
+            raise ValueError("invalid snapshot digest, seed, or sample IDs in trace request")
+        report = trace(directory, snapshot_sha256=snapshot, seed=seed, sample_ids=ids)
+        reports.append({"snapshot_sha256": snapshot, "seed": seed, "trace": report})
+
+    attach_source_rows_many([report["trace"] for report in reports], source_shard)
+    return {"reports": reports}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True, dest="command")
@@ -286,10 +314,16 @@ def main():
     lookup.add_argument("--seed", required=True)
     lookup.add_argument("--id", dest="sample_id", action="append", default=[])
     lookup.add_argument("--source-shard", type=Path, help="Read raw examples from the verified OpenThoughts Parquet shard")
+    batch_lookup = commands.add_parser("trace-many", help="Trace several comparisons against one Parquet shard")
+    batch_lookup.add_argument("directory", type=Path)
+    batch_lookup.add_argument("requests", type=Path)
+    batch_lookup.add_argument("--source-shard", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.command == "stage":
             result = stage(args.bundle, args.directory, bundle_sha256=args.bundle_sha256)
+        elif args.command == "trace-many":
+            result = trace_many(args.directory, json.loads(args.requests.read_bytes()), source_shard=args.source_shard)
         else:
             result = trace(
                 args.directory,

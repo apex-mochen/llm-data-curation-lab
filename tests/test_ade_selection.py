@@ -3,7 +3,8 @@ from hashlib import sha256
 
 import pytest
 
-from curation_lab.ade_selection import SOURCE_REVISION, _summarize, stage, trace
+from curation_lab import openthoughts_source
+from curation_lab.ade_selection import SOURCE_REVISION, _summarize, stage, trace, trace_many
 from curation_lab.release import ReleaseWriter, verify_release
 
 
@@ -105,7 +106,7 @@ def test_staged_comparison_preserves_lineage_and_surviving_positions(fixture, tm
         verify_release(output / "packs", snapshot_sha256=arm["manifest_sha256"])
 
 
-def test_trace_verifies_source_and_rebuilds_pool_records(fixture, tmp_path):
+def test_trace_verifies_source_and_rebuilds_pool_records(fixture, tmp_path, monkeypatch):
     arrow = pytest.importorskip("pyarrow")
     parquet = pytest.importorskip("pyarrow.parquet")
     bundle, pins, keys = fixture
@@ -150,11 +151,37 @@ def test_trace_verifies_source_and_rebuilds_pool_records(fixture, tmp_path):
         del change["source"]
     assert result == trace(output, **options)
 
+    requests = [options, {**options, "sample_ids": [keys[4], keys[1], keys[2]]}]
+    expected = [trace(output, **item, source_shard=shard) for item in requests]
+    read_source_rows = openthoughts_source._read_source_rows
+    reads = []
+
+    def record_read(path, digest, ordinals):
+        reads.append((path, digest, ordinals))
+        return read_source_rows(path, digest, ordinals)
+
+    monkeypatch.setattr(openthoughts_source, "_read_source_rows", record_read)
+    batch = trace_many(output, requests, source_shard=shard)
+    assert [report["trace"] for report in batch["reports"]] == expected
+    assert [report["snapshot_sha256"] for report in batch["reports"]] == [staged["snapshot_sha256"]] * 2
+    assert reads == [(shard, meta["source_shard_sha256"], {2, 5, 7, 12})]
+
+    original_shard_sha = meta["source_shard_sha256"]
+    meta["source_shard_sha256"] = "0" * 64
+    pins["input.json"] = _write(bundle / "input.json", meta)
+    other_shard = stage(bundle, output, bundle_sha256=_write(bundle / "bundle.json", pins))
+    with pytest.raises(ValueError, match="same OpenThoughts source and pool"):
+        trace_many(output, [options, {**options, "snapshot_sha256": other_shard["snapshot_sha256"]}], source_shard=shard)
+    assert len(reads) == 1
+
+    meta["source_shard_sha256"] = original_shard_sha
     meta["source_ordered_ordinals"][2] = 6
     pins["input.json"] = _write(bundle / "input.json", meta)
     wrong_pointer = stage(bundle, output, bundle_sha256=_write(bundle / "bundle.json", pins))
     with pytest.raises(ValueError, match="does not reproduce the pool record"):
         trace(output, **{**options, "snapshot_sha256": wrong_pointer["snapshot_sha256"]}, source_shard=shard)
+    with pytest.raises(ValueError, match="does not reproduce the pool record"):
+        trace_many(output, [options, {**options, "snapshot_sha256": wrong_pointer["snapshot_sha256"]}], source_shard=shard)
     with shard.open("ab") as stream:
         stream.write(b"wrong version")
     with pytest.raises(ValueError, match="source Parquet shard SHA-256"):

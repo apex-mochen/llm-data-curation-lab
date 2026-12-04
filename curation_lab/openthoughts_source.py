@@ -6,6 +6,9 @@ import os
 from pathlib import Path
 
 
+SOURCE_FIELDS = ("source_revision", "source_shard", "source_shard_sha256", "pool_sha256")
+
+
 def _normalize_pool_record(raw):
     # Match the OpenThoughts ShareGPT conversion used when staging this pool.
     markers = (
@@ -74,12 +77,11 @@ def _read_source_rows(path, expected_sha256, ordinals):
     return rows
 
 
-def attach_source_rows(result, source_shard):
-    """Join historical sample matches to verified raw and normalized records."""
+def _source_locators(result):
     before = result["before"]["provenance"]
     after = result["after"]["provenance"]
-    source_fields = ("source_revision", "source_shard", "source_shard_sha256", "pool_sha256")
-    if any(before[field] != after[field] for field in source_fields):
+    source = {field: before[field] for field in SOURCE_FIELDS}
+    if any(after[field] != value for field, value in source.items()):
         raise ValueError("the two training packs refer to different OpenThoughts sources")
 
     locators = {}
@@ -91,20 +93,39 @@ def attach_source_rows(result, source_shard):
         if pointers:
             _, shard_row, pool_digest = pointers.pop()
             locators[change["id"]] = shard_row, pool_digest
+    return source, locators
 
-    raw_rows = _read_source_rows(source_shard, before["source_shard_sha256"], {row for row, _ in locators.values()})
-    for change in result["changes"]:
-        locator = locators.get(change["id"])
-        if locator is None:
-            change["source"] = None
-            continue
-        shard_row, pool_digest = locator
-        raw = raw_rows[shard_row]
+
+def attach_source_rows_many(results, source_shard):
+    """Verify one shared Parquet shard and attach source records to each trace."""
+    sources_and_locators = [_source_locators(result) for result in results]
+    if not sources_and_locators:
+        raise ValueError("at least one OpenThoughts comparison is required")
+    shared_source = sources_and_locators[0][0]
+    if any(source != shared_source for source, _ in sources_and_locators):
+        raise ValueError("batch comparisons must refer to the same OpenThoughts source and pool")
+
+    ordinals = {ordinal for _, locators in sources_and_locators for ordinal, _ in locators.values()}
+    raw_rows = _read_source_rows(source_shard, shared_source["source_shard_sha256"], ordinals)
+    evidence = {}
+    for ordinal, raw in raw_rows.items():
         pool = _normalize_pool_record(raw)
         payload = (json.dumps(pool, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
-        if sha256(payload).hexdigest() != pool_digest:
-            raise ValueError(f"source Parquet row does not reproduce the pool record for {change['id']}")
-        change["source"] = {"raw": raw, "pool": pool}
+        evidence[ordinal] = sha256(payload).hexdigest(), {"raw": raw, "pool": pool}
 
-    result["verified_source"] = {field: before[field] for field in source_fields}
-    return result
+    for _, locators in sources_and_locators:
+        for candidate, (ordinal, pool_digest) in locators.items():
+            if evidence[ordinal][0] != pool_digest:
+                raise ValueError(f"source Parquet row does not reproduce the pool record for {candidate}")
+
+    for result, (_, locators) in zip(results, sources_and_locators, strict=True):
+        for change in result["changes"]:
+            locator = locators.get(change["id"])
+            change["source"] = evidence[locator[0]][1] if locator is not None else None
+        result["verified_source"] = shared_source.copy()
+    return results
+
+
+def attach_source_rows(result, source_shard):
+    """Join historical sample matches to verified raw and normalized records."""
+    return attach_source_rows_many([result], source_shard)[0]
