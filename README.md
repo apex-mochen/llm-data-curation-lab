@@ -736,6 +736,21 @@ resolved their respective ledgers and verified all rows. Reordering and
 redelivering the same decisions produced the same newer snapshot.
 
 
+### Trace a paired model review to its training packs
+
+`comparison_lineage` stages a checksummed paired evaluation bundle as a versioned comparison. It keeps the reviewer-facing questions and A/B responses apart from references, arm labels, adapter digests and ordered training packs. The comparison manifest pins all child releases. Use that manifest digest when revisiting a case after newer versions have been staged.
+
+```bash
+python -m curation_lab.comparison_lineage stage bundle.json runs/comparison \
+  --bundle-sha256 "$BUNDLE_SHA256"
+python -m curation_lab.comparison_lineage trace runs/comparison "$REVIEW_ID" \
+  --snapshot "$COMPARISON_SHA256" --training-id "$TRAINING_ID"
+```
+
+Tracing returns both prediction and adapter identities, ordered pack membership, and the source row for any requested training ID in both snapshots. Give a blind reviewer only the `blind` release. The evidence records which training pack produced each response and which samples changed across packs. It does not identify a training example as the cause of an individual prediction.
+
+The [STEM Data Lab refill comparison](https://github.com/apex-mochen/stem-data-lab/tree/a833f4909cfecb18b033fdd1594c6cbcb9ba4eea/experiments/ade-matched-llamafactory/refill/sft) supplied 16 changed-outcome cases and eight controls. Two independent staging runs yielded the same comparison digest and verified the 48 evaluation-to-run links and 35 training sources. The records contain automated evaluation outcomes. Independent human judgments are still pending.
+
 ### Stage a blind queue from a controlled feedback replay
 
 The [STEM Data Lab intervention](https://github.com/apex-mochen/stem-data-lab/blob/bfdd022c57bf25fe080e7c4d4f2da75781863a52/README.md#can-a-valid-tool-response-carry-the-wrong-number)
