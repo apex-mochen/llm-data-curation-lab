@@ -1,11 +1,13 @@
 """Stage a blind review queue from a pinned calculator-feedback experiment."""
 
 import argparse
+from collections import Counter
 import json
 import re
 from fractions import Fraction
 from pathlib import Path
 
+from .calculator_feedback import verify_calculator_feedback
 from .release import _publication_lock
 from .trajectory_review import PURPOSE, _publish, _sha
 
@@ -36,7 +38,9 @@ def _review_record(trial, line_digest, evidence_digest):
     common_prefix = [(step["turn"], step["raw"], step["finish_reason"]) for step in exact["steps"][: turn + 1]]
     if [entry[0] for entry in common_prefix] != list(range(turn + 1)):
         raise ValueError(f"invalid prefix turn numbering for source row {row}")
-    for arm, case in trial["branches"].items():
+    observation_records = []
+    for arm in ARMS:
+        case = trial["branches"][arm]
         prefix = case["steps"][: turn + 1]
         if (
             case["source_row"] != row
@@ -58,6 +62,22 @@ def _review_record(trial, line_digest, evidence_digest):
             for step in case["steps"][turn + 1 :]
         ):
             raise ValueError(f"unexpected intervention after the selected turn for source row {row}")
+        feedback = prefix[-1]["feedback"]
+        observation = verify_calculator_feedback(trial["first_tool_action"], feedback)
+        expected_status = {"exact": "match", "wrong": "mismatch", "withheld": "withheld"}[arm]
+        if observation["status"] not in {expected_status, "needs_review"} or (
+            observation["exact_result"] is not None and Fraction(observation["exact_result"]) != Fraction(observed)
+        ):
+            raise ValueError(f"calculator observation contradicts the recorded computation for source row {row}")
+        observation_records.append({
+            "id": f"{identity}:step:{turn}:{arm}",
+            "review_step_id": f"{identity}:step:{turn}",
+            "trial_sha256": line_digest,
+            "arm": arm,
+            "expression": trial["first_tool_action"],
+            "rendered_feedback_sha256": _sha(feedback.encode()),
+            **observation,
+        })
     return {
         "id": f"{identity}:step:{turn}",
         "source": {
@@ -71,7 +91,7 @@ def _review_record(trial, line_digest, evidence_digest):
         "action": trial["first_tool_action"],
         "result": observed,
         "effective_label": "uncertain",
-    }
+    }, observation_records
 
 
 def stage_calculator_feedback(trials, output, *, trials_sha256, reviewer):
@@ -79,7 +99,11 @@ def stage_calculator_feedback(trials, output, *, trials_sha256, reviewer):
     raw = Path(trials).read_bytes()
     if not re.fullmatch(r"[0-9a-f]{64}", trials_sha256) or _sha(raw) != trials_sha256:
         raise ValueError("calculator feedback evidence failed SHA-256 verification")
-    records = [_review_record(json.loads(line), _sha(line), trials_sha256) for line in raw.splitlines()]
+    records, observations = [], []
+    for line in raw.splitlines():
+        record, branch_evidence = _review_record(json.loads(line), _sha(line), trials_sha256)
+        records.append(record)
+        observations.extend(branch_evidence)
     if not records or len({row["id"] for row in records}) != len(records):
         raise ValueError("expected one distinct feedback trial per review step")
     output = Path(output)
@@ -92,6 +116,17 @@ def stage_calculator_feedback(trials, output, *, trials_sha256, reviewer):
                 "purpose": "evaluation-only",
                 "format": EVIDENCE_FORMAT,
                 "feedback_experiment_sha256": trials_sha256,
+            },
+            activate=False,
+        )
+        observation_release = _publish(
+            output / "observation-evidence",
+            observations,
+            {
+                "purpose": "evaluation-only",
+                "format": "calculator-observation-evidence-v1",
+                "feedback_experiment_sha256": trials_sha256,
+                "baseline_sha256": baseline,
             },
             activate=False,
         )
@@ -118,6 +153,8 @@ def stage_calculator_feedback(trials, output, *, trials_sha256, reviewer):
         "baseline_sha256": baseline,
         "queue_sha256": queue,
         "pending": len(records),
+        "observation_evidence_sha256": observation_release,
+        "observation_counts": dict(Counter(item["status"] for item in observations)),
         "rubric": RUBRIC,
     }
 

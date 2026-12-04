@@ -1,0 +1,18 @@
+{
+  "feedback_experiment_sha256": "54185b69007c9c023b5d06915c4180daec064c1f99ea52987d137271747eebfd",
+  "baseline_sha256": "bb113a92504eb9b3c5fbd0924e8768254331075c4c2e12c47772f0f8eb86249d",
+  "queue_sha256": "1012d60c2a733a97a30c5cf2c87a9d4e086992fa50167d90832f5dcf08c79060",
+  "pending": 34,
+  "observation_evidence_sha256": "de51fb76f93657a63efdd891351986a2361cb7641cdcf6dbc15675d771d28712",
+  "observation_counts": {
+    "match": 34,
+    "mismatch": 34,
+    "withheld": 34
+  },
+  "rubric": "Judge this calculator action using only the question and preceding actions. Mark helpful if it adds a relevant result, unhelpful if it repeats or advances an incorrect derivation, and uncertain if the available context is insufficient.",
+  "same_blind_packet": true,
+  "independent_identical_runs": 2,
+  "human_verdicts": 0,
+  "source_commit": "bfdd022c57bf25fe080e7c4d4f2da75781863a52",
+  "rows_verified": 102
+}

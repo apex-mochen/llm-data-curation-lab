@@ -858,3 +858,20 @@ row positions change. The records remain evaluation fixtures, with semantic
 review separately tracked and training eligibility disabled.
 
 [Snapshot and source lineage receipt](results/calculator-observation-replay.json).
+
+### Verify rendered calculator observations before semantic review
+
+`curation_lab.feedback_review` now publishes an `observation-evidence` snapshot
+with the same pinned input and baseline digest. It checks the feedback text
+shown to the model using exact rational arithmetic, alongside the separate
+blinded review assignments. A `mismatch` identifies conflicting numeric
+feedback. A `withheld` result or a `needs_review` result stays distinct from
+an incorrect observed number. The evidence release is evaluation-only and
+contains no human verdicts.
+
+The [recorded feedback replay](results/calculator-feedback-observations.json)
+checks all 102 first-observation branches from 34 GSM8K trials. It finds 34
+matches, 34 mismatches and 34 withheld results. Independent publications
+reproduce the evidence digest and preserve the baseline and blind packet.
+The receipt gives the `observation_evidence_sha256` required to read the
+auxiliary release by digest.

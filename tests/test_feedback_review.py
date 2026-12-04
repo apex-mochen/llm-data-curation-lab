@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from curation_lab.calculator_feedback import verify_calculator_feedback
 from curation_lab.feedback_packet import apply_packet, export_packet
 from curation_lab.feedback_review import stage_calculator_feedback
 from curation_lab.release import ReleaseReader
@@ -215,3 +216,46 @@ def test_batch_packets_merge_partial_verdicts_and_reject_conflicts_before_publis
         repaired_sha256=report["repaired_sha256"],
     )
     assert audit["verified_rows"] == 2
+
+
+def test_staged_observation_evidence_reads_visible_feedback_and_keeps_queue_blind(tmp_path):
+    path, pin = _write_trial(tmp_path, _trial())
+    output = tmp_path / "review"
+    receipt = stage_calculator_feedback(path, output, trials_sha256=pin, reviewer="fixture-reviewer")
+    with ReleaseReader(output / "observation-evidence", snapshot_sha256=receipt["observation_evidence_sha256"]) as reader:
+        rows = list(map(json.loads, reader))
+        assert reader.provenance["baseline_sha256"] == receipt["baseline_sha256"]
+    assert [(row["arm"], row["status"], row["visible_result"]) for row in rows] == [
+        ("exact", "match", "4"), ("wrong", "mismatch", "5"), ("withheld", "withheld", None)
+    ]
+    packet = export_packet(output / "review", snapshot_sha256=receipt["queue_sha256"])
+    assert packet["items"][0]["result"] == "4"
+    assert packet["items"][0]["verdict"] is None
+    assert not packet["items"][0].keys() & {"arm", "exact_result", "visible_result", "status"}
+
+
+def test_stage_rejects_internally_consistent_but_wrong_computation(tmp_path):
+    trial = _trial()
+    trial["computed_value"], trial["wrong_value"] = "5", "6"
+    for arm, branch in trial["branches"].items():
+        step = branch["steps"][0]
+        step["observed"] = "5"
+        visible = {"exact": "5", "wrong": "6"}.get(arm)
+        if visible:
+            step["feedback"] = f"Calculator result: {visible}. Continue."
+    path, pin = _write_trial(tmp_path, trial)
+    output = tmp_path / "rejected"
+    with pytest.raises(ValueError, match="contradicts the recorded computation"):
+        stage_calculator_feedback(path, output, trials_sha256=pin, reviewer="fixture-reviewer")
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(("expression", "feedback", "status"), [
+    ("1/3", "Calculator result: 1/3. Continue.", "match"),
+    ("0.1+0.2", "Calculator result: 0.3001. Continue.", "mismatch"),
+    ("2**3", "Calculator result: 8. Continue.", "needs_review"),
+    ("1/0", "Calculator result: 0. Continue.", "needs_review"),
+    ("2+2", None, "needs_review"),
+])
+def test_verify_calculator_feedback_handles_exact_mismatch_and_unknown(expression, feedback, status):
+    assert verify_calculator_feedback(expression, feedback)["status"] == status
