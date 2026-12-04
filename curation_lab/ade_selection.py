@@ -130,9 +130,10 @@ def _verify_syntax_repair(case, native, audited):
         raise ValueError("syntax repair changes statuses beyond the one verified error")
 
 
-def _parent_arms(root, snapshot, pool_sha256, cases, handoff):
+def _parent_arms(root, snapshot, provenance, cases, handoff):
     with ReleaseReader(root / "comparisons", snapshot_sha256=snapshot) as reader:
-        if reader.provenance.get("format") != FORMAT or reader.provenance.get("pool_sha256") != pool_sha256:
+        identity = ("format", "ade_revision", "pool_sha256", "pool_native_sha256", "tokenizer_sha256")
+        if any(reader.provenance.get(field) != provenance[field] for field in identity):
             raise ValueError("syntax repair parent uses a different comparison or candidate pool")
         previous = {row["id"]: row["arms"]["matched"] for row in map(json.loads, reader)}
     parents = {}
@@ -161,9 +162,10 @@ def stage(bundle, output, *, bundle_sha256):
     handoff = load("native.json")
     meta = load("input.json")
     parent_snapshot = pins.get("parent_comparison_sha256")
-    if ("syntax-audit.json" in pins) != (parent_snapshot is not None):
+    syntax_repair = parent_snapshot is not None
+    if ("syntax-audit.json" in pins) != syntax_repair:
         raise ValueError("syntax repair requires both an audit and a prior selection snapshot")
-    syntax_audit = load("syntax-audit.json") if parent_snapshot is not None else None
+    syntax_audit = load("syntax-audit.json") if syntax_repair else None
     source_sha256 = pins["pool.jsonl"]
     cases = selection["seeds"]
     if (
@@ -206,7 +208,6 @@ def stage(bundle, output, *, bundle_sha256):
     if not wanted <= rows.keys():
         raise ValueError("selection refers to an unknown native receipt")
     sources = _pool_sources(root / "pool.jsonl", meta, source_sha256, wanted)
-    syntax_repair = syntax_audit is not None
     changes = {
         seed: _validate_case(case, handoff["checked"][seed], rows, syntax_repair=syntax_repair)
         for seed, case in cases.items()
@@ -225,7 +226,7 @@ def stage(bundle, output, *, bundle_sha256):
     packs_root = Path(output) / "packs"
     parents = {}
     if syntax_repair:
-        parents = _parent_arms(Path(output), parent_snapshot, source_sha256, cases, handoff["checked"])
+        parents = _parent_arms(Path(output), parent_snapshot, provenance, cases, handoff["checked"])
         for seed, case in cases.items():
             _verify_syntax_repair(case, handoff["checked"][seed], syntax_audit["seeds"][seed])
         provenance.update(
