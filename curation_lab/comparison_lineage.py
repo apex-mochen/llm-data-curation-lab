@@ -19,8 +19,10 @@ def _digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def _publish(root, rows, *, provenance, activate=False):
-    with ReleaseWriter(root, 16, provenance, activate=activate) as writer:
+def _publish(root, rows, *, provenance, activate=False, allowed_current_sha256s=None):
+    with ReleaseWriter(
+        root, 16, provenance, activate=activate, allowed_current_sha256s=allowed_current_sha256s
+    ) as writer:
         for row in rows:
             writer.write(_line(row))
     return writer.manifest_sha256
@@ -112,13 +114,18 @@ def stage_comparison(bundle_path, directory, *, bundle_sha256):
     return {"comparison_sha256": snapshot, "pairs": len(blind), **links}
 
 
-def trace_comparison(directory, review_id, *, snapshot_sha256, training_ids=()):
-    """Resolve the blind pair, private evaluation evidence, and both training packs."""
-    root = Path(directory)
+def _comparison_links(root, snapshot_sha256):
     with ReleaseReader(root / "comparison", snapshot_sha256=snapshot_sha256) as reader:
         if reader.provenance.get("format") != FORMAT:
             raise ValueError("expected a paired comparison snapshot")
         [link] = [json.loads(line) for line in reader]
+    return link
+
+
+def trace_comparison(directory, review_id, *, snapshot_sha256, training_ids=()):
+    """Resolve the blind pair, private evaluation evidence, and both training packs."""
+    root = Path(directory)
+    link = _comparison_links(root, snapshot_sha256)
     evidence = trace_release_sample(root / "evidence", review_id, snapshots=[link["evidence_sha256"]])["history"][0][
         "match"
     ]
