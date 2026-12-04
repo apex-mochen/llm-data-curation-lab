@@ -881,6 +881,31 @@ The replay collected zero independent verdicts.
 python bench/replay_incremental_feedback.py trials.jsonl runs/incremental-replay
 ~~~
 
+### Stage a teacher-supported training repair
+
+Use `curation_lab.training_repair` to stage a training-pack candidate from a
+pinned teacher-reference snapshot. Supply explicit training IDs and a complete
+paired-review receipt. The review locates the comparison that motivated the
+work. The teacher reference supplies the evidence for each edit. The two forms
+of evidence are recorded separately.
+
+```bash
+python -m curation_lab.training_repair releases stage teacher/repairs \
+  --comparison COMPARISON_SHA --receipt RECEIPT_SHA --reviewer REVIEWER \
+  --source simulation --review-id PAIR_ID --arm clean \
+  --teacher-snapshot TEACHER_SHA TRAINING_ID
+
+python -m curation_lab.training_repair releases trace teacher/repairs \
+  --candidate CANDIDATE_SHA TRAINING_ID
+```
+
+The candidate keeps the training IDs and their order. It rechecks calculator
+results, attaches only intermediate observations to the prompt, and corrects
+an answer-only target when the previous answer and the teacher reference agree
+with the corresponding source records. The original training pack and its
+evaluation evidence stay available by digest. Training candidates require
+explicit adoption by a consumer.
+
 ### Trace calculator observation repairs
 
 The [controlled arithmetic replay](https://github.com/apex-mochen/stem-data-lab/tree/620b0baac01c6552bb77df3e1b9839e8c62ae3f1/experiments/ade-trajectory-selection#calculator-observation-verification-and-repair-replay) uses 17 real calculator steps
