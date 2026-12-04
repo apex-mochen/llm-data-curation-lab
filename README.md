@@ -846,3 +846,15 @@ The replay collected zero independent verdicts.
 ~~~bash
 python bench/replay_incremental_feedback.py trials.jsonl runs/incremental-replay
 ~~~
+
+### Trace calculator observation repairs
+
+The [controlled arithmetic replay](https://github.com/apex-mochen/stem-data-lab/tree/620b0baac01c6552bb77df3e1b9839e8c62ae3f1/experiments/ade-trajectory-selection#calculator-observation-verification-and-repair-replay) uses 17 real calculator steps
+and paired changes to their numeric observations. Exact rational verification
+routes the changed observations to a source-backed repair. Two independent
+publications recreate the before and after snapshot digests. The 17 original
+rows remain byte-identical, 17 controlled observations are restored, and no
+row positions change. The records remain evaluation fixtures, with semantic
+review separately tracked and training eligibility disabled.
+
+[Snapshot and source lineage receipt](results/calculator-observation-replay.json).
