@@ -105,6 +105,62 @@ def test_staged_comparison_preserves_lineage_and_surviving_positions(fixture, tm
         verify_release(output / "packs", snapshot_sha256=arm["manifest_sha256"])
 
 
+def test_trace_verifies_source_and_rebuilds_pool_records(fixture, tmp_path):
+    arrow = pytest.importorskip("pyarrow")
+    parquet = pytest.importorskip("pyarrow.parquet")
+    bundle, pins, keys = fixture
+    meta = json.loads((bundle / "input.json").read_bytes())
+    records = [
+        {"system": "Solve the problem.", "conversations": [
+            {"from": "user", "value": f"What is {i} + 1?"},
+            {"from": "assistant", "value": f" <|begin_of_thought|>add one<|end_of_thought|>{i + 1}\n"},
+        ]}
+        for i in range(meta["source_shard_row_count"])
+    ]
+    shard = tmp_path / "source.parquet"
+    parquet.write_table(arrow.Table.from_pylist(records), shard, row_group_size=3)
+    meta["source_shard_sha256"] = sha256(shard.read_bytes()).hexdigest()
+    pool_records = [
+        {"conversations": [records[i]["conversations"][0],
+                           {"from": "assistant", "value": f"<think>add one</think>{i + 1}"}]}
+        for i in meta["source_ordered_ordinals"]
+    ]
+    pool_bytes = b"".join((json.dumps(record, separators=(",", ":")) + "\n").encode() for record in pool_records)
+    (bundle / "pool.jsonl").write_bytes(pool_bytes)
+    pool_sha = sha256(pool_bytes).hexdigest()
+    pins["pool.jsonl"] = meta["pool_sha256"] = pool_sha
+    pins["input.json"] = _write(bundle / "input.json", meta)
+    for name in ("matched.json", "native.json"):
+        receipt = json.loads((bundle / name).read_bytes())
+        receipt["source_sha256"] = pool_sha
+        pins[name] = _write(bundle / name, receipt)
+
+    output = tmp_path / "releases"
+    staged = stage(bundle, output, bundle_sha256=_write(bundle / "bundle.json", pins))
+    sample_ids = [keys[2], "absent", keys[0], keys[4]]
+    options = {"snapshot_sha256": staged["snapshot_sha256"], "seed": "13", "sample_ids": sample_ids}
+    result = trace(output, **options, source_shard=shard)
+    assert [change["id"] for change in result["changes"]] == sample_ids
+    assert [change["source"] for change in result["changes"]] == [
+        {"raw": records[7], "pool": pool_records[2]}, None,
+        {"raw": records[2], "pool": pool_records[0]}, {"raw": records[12], "pool": pool_records[4]},
+    ]
+    assert result.pop("verified_source")["source_shard_sha256"] == meta["source_shard_sha256"]
+    for change in result["changes"]:
+        del change["source"]
+    assert result == trace(output, **options)
+
+    meta["source_ordered_ordinals"][2] = 6
+    pins["input.json"] = _write(bundle / "input.json", meta)
+    wrong_pointer = stage(bundle, output, bundle_sha256=_write(bundle / "bundle.json", pins))
+    with pytest.raises(ValueError, match="does not reproduce the pool record"):
+        trace(output, **{**options, "snapshot_sha256": wrong_pointer["snapshot_sha256"]}, source_shard=shard)
+    with shard.open("ab") as stream:
+        stream.write(b"wrong version")
+    with pytest.raises(ValueError, match="source Parquet shard SHA-256"):
+        trace(output, **options, source_shard=shard)
+
+
 def test_rejects_stale_pool_and_undeclared_reordering(fixture, tmp_path):
     bundle, pins, _ = fixture
     bundle_sha = _write(bundle / "bundle.json", pins)

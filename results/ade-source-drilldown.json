@@ -1,0 +1,147 @@
+{
+  "source_shard_sha256": "11c37cde12bed21dff55e71ebeea3fa1616cf86432575926992129087bf75848",
+  "pool_sha256": "7722f999138b540af8562e2a5d89d56c2ae842e30d5458aae1799ccb29823e49",
+  "unique_source_rows_verified": 1054,
+  "positions_verified": 3072,
+  "comparisons": [
+    {
+      "comparison": "selection",
+      "seed": "13",
+      "snapshot_sha256": "5b3d25ca67bea2d616d975efb8ef27a5d35c7cf06083a577800f8d96bdda1652",
+      "manifests": {
+        "baseline": "eab2d146a5b79507b832bc4a8de209813f6b4f9db0e271ad152e4918dbbcdca5",
+        "matched": "dbb94325e17c5c2728de0846793263b6d43e1c182a0c2062e1e9ed0fe9c13921"
+      },
+      "counts": {
+        "unchanged": 372,
+        "removed": 12,
+        "added": 12
+      },
+      "positions_verified": 768,
+      "source_rows": 396,
+      "ordered_raw_rows_sha256": "cecd41ca399d4dba7ecc3c0d6d70889da0fca36565a07c82d1faa5558301915d"
+    },
+    {
+      "comparison": "selection",
+      "seed": "27",
+      "snapshot_sha256": "5b3d25ca67bea2d616d975efb8ef27a5d35c7cf06083a577800f8d96bdda1652",
+      "manifests": {
+        "baseline": "5baa7979a8dc8425eedf838f5828fabcfd40e46d3d3d4b3edf948cb81098ae20",
+        "matched": "50ee588948e452f96d43087ffeafcb600bc21455701cff036e21cec99f084ecd"
+      },
+      "counts": {
+        "unchanged": 372,
+        "removed": 12,
+        "added": 12
+      },
+      "positions_verified": 768,
+      "source_rows": 396,
+      "ordered_raw_rows_sha256": "a7408d651c795b3757761f46354d2d587f20b4c4f49fd86847e30a8526754028"
+    },
+    {
+      "comparison": "selection",
+      "seed": "41",
+      "snapshot_sha256": "5b3d25ca67bea2d616d975efb8ef27a5d35c7cf06083a577800f8d96bdda1652",
+      "manifests": {
+        "baseline": "9a26128acb28b5822a9edb2ff3905ccb5c9b8e703a120cde05a1918a739e5f09",
+        "matched": "2d8445d84c1dc225192e83bf188b4258eed6cd631b6bf67746906f4011cf5c7f"
+      },
+      "counts": {
+        "unchanged": 372,
+        "removed": 12,
+        "added": 12
+      },
+      "positions_verified": 768,
+      "source_rows": 396,
+      "ordered_raw_rows_sha256": "74897edc4e7773090a09df4da5e9bdc21b2951a28de9e7edf61a302cc1ad5ae5"
+    },
+    {
+      "comparison": "syntax_repair",
+      "seed": "27",
+      "snapshot_sha256": "fd018030aa5da2795517c6f499a53385f54be52a1947eea528b15f7c49f13695",
+      "manifests": {
+        "baseline": "50ee588948e452f96d43087ffeafcb600bc21455701cff036e21cec99f084ecd",
+        "matched": "642c251580a2ae755c6029d5d206f34246c28c1d91632fa0de63a40b95087eb8"
+      },
+      "counts": {
+        "unchanged": 382,
+        "removed": 2,
+        "added": 2
+      },
+      "positions_verified": 768,
+      "source_rows": 386,
+      "ordered_raw_rows_sha256": "b2800919f84e056f759a731c6606a6803da8e8d94944365d7ed58097f9833241"
+    }
+  ],
+  "independent_publications_identical": true,
+  "end_to_end_wall_times": [
+    {
+      "comparison": "selection",
+      "seconds": [
+        0.5936756000010064,
+        0.5956635999973514
+      ],
+      "seed": "13"
+    },
+    {
+      "comparison": "selection",
+      "seconds": [
+        0.5398231999934069,
+        0.5323223000013968
+      ],
+      "seed": "27"
+    },
+    {
+      "comparison": "selection",
+      "seconds": [
+        0.5395263000027626,
+        0.5578916000013123
+      ],
+      "seed": "41"
+    },
+    {
+      "comparison": "syntax_repair",
+      "seconds": [
+        0.5699803000024986,
+        0.5583550000010291
+      ],
+      "seed": "27"
+    }
+  ],
+  "syntax_repair_cli": {
+    "snapshot_sha256": "fd018030aa5da2795517c6f499a53385f54be52a1947eea528b15f7c49f13695",
+    "seed": "27",
+    "source_shard_mismatch_rejected_without_output": true,
+    "changes": [
+      {
+        "id": "openthoughts-1174",
+        "status": "removed",
+        "position": 111,
+        "shard_row": 1174,
+        "pool_record_sha256": "1a317ba00d633ee847b42ee1473f95408260b6b7504b2d04390e5fd7a9057468"
+      },
+      {
+        "id": "openthoughts-0162",
+        "status": "removed",
+        "position": 15,
+        "shard_row": 162,
+        "pool_record_sha256": "d180298aaaa97c983b3b8e25f98229746fcd519597337209b095ebece03ce539"
+      },
+      {
+        "id": "openthoughts-3646",
+        "status": "added",
+        "position": 111,
+        "shard_row": 3646,
+        "pool_record_sha256": "1e0f6b6259f9f51cbc75f1f31a1d0b1a449d6b79b6caffd5ea24fb4a2d191255"
+      },
+      {
+        "id": "openthoughts-2742",
+        "status": "added",
+        "position": 15,
+        "shard_row": 2742,
+        "pool_record_sha256": "c43cf3223b8fba166b2219263c9ff05d09323d8f16c11ec83b35a695e76bda40"
+      }
+    ]
+  },
+  "local_tests_passed": 147
+}

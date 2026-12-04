@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 
+from .openthoughts_source import attach_source_rows
 from .release import ReleaseReader, ReleaseWriter
 from .release_diff import compare_release_samples
 
@@ -252,7 +253,7 @@ def stage(bundle, output, *, bundle_sha256):
     return {"snapshot_sha256": snapshot, "seeds": comparisons}
 
 
-def trace(directory, *, snapshot_sha256, seed, sample_ids=()):
+def trace(directory, *, snapshot_sha256, seed, sample_ids=(), source_shard=None):
     """Resolve membership and source pointers in both historical packs."""
     root = Path(directory)
     with ReleaseReader(root / "comparisons", snapshot_sha256=snapshot_sha256) as reader:
@@ -263,12 +264,13 @@ def trace(directory, *, snapshot_sha256, seed, sample_ids=()):
     if comparison is None:
         raise ValueError(f"unknown selection seed {seed}")
     arms = comparison["arms"]
-    return compare_release_samples(
+    result = compare_release_samples(
         root / "packs",
         sample_ids or [*comparison["removed"], *comparison["added"]],
         before_sha256=arms["baseline"]["manifest_sha256"],
         after_sha256=arms["matched"]["manifest_sha256"],
     )
+    return attach_source_rows(result, source_shard) if source_shard is not None else result
 
 
 def main():
@@ -283,12 +285,19 @@ def main():
     lookup.add_argument("--snapshot", required=True)
     lookup.add_argument("--seed", required=True)
     lookup.add_argument("--id", dest="sample_id", action="append", default=[])
+    lookup.add_argument("--source-shard", type=Path, help="Read raw examples from the verified OpenThoughts Parquet shard")
     args = parser.parse_args()
     try:
         if args.command == "stage":
             result = stage(args.bundle, args.directory, bundle_sha256=args.bundle_sha256)
         else:
-            result = trace(args.directory, snapshot_sha256=args.snapshot, seed=args.seed, sample_ids=args.sample_id)
+            result = trace(
+                args.directory,
+                snapshot_sha256=args.snapshot,
+                seed=args.seed,
+                sample_ids=args.sample_id,
+                source_shard=args.source_shard,
+            )
     except (KeyError, OSError, TypeError, ValueError) as exc:
         parser.exit(2, f"ADE selection verification failed: {exc}\n")
     print(json.dumps(result, indent=2))

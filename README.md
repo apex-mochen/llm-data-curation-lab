@@ -994,3 +994,31 @@ python -m curation_lab.ade_selection trace releases \
 
 The [native pack and snapshot receipt](results/ade-syntax-repair.json)
 records the old and new pack digests and the exchanged IDs.
+
+### Open the source record for a changed example
+
+Pass the original OpenThoughts Parquet shard to the trace command. The
+command uses the source digest stored in the two training snapshots, reads
+the relevant row groups, and verifies that the normalized source row
+reproduces the recorded pool record. Each matching case receives its raw
+source and normalized conversations alongside the versioned training
+positions and fingerprints. Omit `--source-shard` for the compact trace.
+The source option uses the `review` dependency extra.
+
+```bash
+python -m curation_lab.ade_selection trace releases \
+  --snapshot fd018030aa5da2795517c6f499a53385f54be52a1947eea528b15f7c49f13695 \
+  --seed 27 --id openthoughts-1174 --id openthoughts-3646 \
+  --source-shard "$SHARD"
+```
+
+In this repair, `openthoughts-3646` takes the zero-based training position
+111 of `openthoughts-1174`. Both originals can be read from their pinned
+Parquet rows. The [replay receipt](results/ade-source-drilldown.json) covers
+3,072 historical training positions and 1,054 distinct source records across
+the original and repaired packs. Both independent publications produced the
+same source and pool results.
+
+```bash
+python -m bench.replay_ade_source releases "$SHARD" BUNDLE/pool.jsonl BUNDLE/input.json
+```
