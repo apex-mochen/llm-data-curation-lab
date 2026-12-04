@@ -934,3 +934,35 @@ matches, 34 mismatches and 34 withheld results. Independent publications
 reproduce the evidence digest and preserve the baseline and blind packet.
 The receipt gives the `observation_evidence_sha256` required to read the
 auxiliary release by digest.
+
+### Trace a fixed-budget ADE selection to its source
+
+The [OpenThoughts selection replay](https://github.com/apex-mochen/stem-data-lab/tree/12173774fae7852e25f991c6a35c658a2f7fd672/experiments/ade-native-token-budget#exact-budget-selection-on-openthoughts)
+produces two ordered training selections per seed. Curation Lab publishes
+each arm by digest and links every selected ID to its original Parquet row,
+the exact pool record, and the native input-and-label fingerprint.
+
+The [replay receipt](results/ade-selection-lineage.json) covers 2,304 ordered
+records across three seeds. Each seed keeps 372 rows at their original
+positions, removes 12 rows, and adds 12 rows. The input and supervised
+token totals, length distribution, and per-example padding estimate match.
+Two independent publications reproduced every snapshot digest. The
+published comparison contains provenance and hashes for the six packs.
+
+Prepare the pinned source, token audit, selection manifest, and Linux handoff
+receipt using the linked replay. Copy them into `BUNDLE` as `pool.jsonl`,
+`input.json`, `rows.jsonl`, `matched.json`, and `native.json`. Use the
+[frozen checksums](results/ade-selection-lineage-inputs.json) as
+`BUNDLE/bundle.json`.
+
+```bash
+python -m curation_lab.ade_selection stage BUNDLE releases \
+  --bundle-sha256 dc439093aa72f6009b8f76d21c1832351b0b6519fc28bf7210a682a0d6640bea
+
+python -m curation_lab.ade_selection trace releases \
+  --snapshot 5b3d25ca67bea2d616d975efb8ef27a5d35c7cf06083a577800f8d96bdda1652 \
+  --seed 13 --id openthoughts-1027 --id openthoughts-0032
+```
+
+To replay and verify both publications, run
+`python -m bench.replay_ade_selection BUNDLE runs/ade-lineage --bundle-sha256 BUNDLE_SHA`.
