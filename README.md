@@ -906,6 +906,22 @@ with the corresponding source records. The original training pack and its
 evaluation evidence stay available by digest. Training candidates require
 explicit adoption by a consumer.
 
+Tracing uses the pinned review receipt to verify the parent training arm. The
+sample must occupy the same position in both snapshots. For a changed row,
+the trace reconstructs the full record from the original row and teacher
+evidence, including source metadata and training-content digests.
+
+The [GSM8K repair trace replay](results/training-repair-trace.json) covers both
+24-row packs from the [archived STEM comparison](https://github.com/apex-mochen/stem-data-lab/tree/2f80e6838c68f444d1f4b279162ca612b954d208/experiments/ade-matched-llamafactory/refill/sft).
+Generate the comparison directory and `repair-replay.json` with STEM's
+`replay_training_repair.py`, then replay the trace against the same teacher
+release.
+
+```bash
+python -m bench.replay_training_repair_trace --comparison REPLAY/feedback/one-shot \
+  --teacher TEACHER/repairs --reference REPLAY/repair-replay.json --output TRACE_REPLAY
+```
+
 ### Trace calculator observation repairs
 
 The [controlled arithmetic replay](https://github.com/apex-mochen/stem-data-lab/tree/620b0baac01c6552bb77df3e1b9839e8c62ae3f1/experiments/ade-trajectory-selection#calculator-observation-verification-and-repair-replay) uses 17 real calculator steps

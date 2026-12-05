@@ -4,9 +4,9 @@ from copy import deepcopy
 
 import pytest
 
-from curation_lab.comparison_lineage import FORMAT, stage_comparison, trace_comparison
+from curation_lab.comparison_lineage import FORMAT, _publish, stage_comparison, trace_comparison
 from curation_lab.comparison_feedback import apply_packets, export_packet, trace_feedback
-from curation_lab.release import ReleaseWriter
+from curation_lab.release import ReleaseReader, ReleaseWriter
 from curation_lab.training_repair import stage_repair, trace_repair
 
 
@@ -105,6 +105,37 @@ def test_stage_teacher_notes_in_the_original_training_order(tmp_path):
     assert traced["teacher_evidence"] == repair
     assert traced["review_context"]["feedback"]["source"] == "simulation"
     assert not (root / "training" / "manifest.json").exists()
+
+    training = root / "training"
+    with ReleaseReader(training, snapshot_sha256=result["candidate_sha256"]) as reader:
+        rows = [json.loads(line) for line in reader]
+        provenance = reader.provenance
+    assert trace_repair(root, teacher, candidate_sha256=result["candidate_sha256"], sample_id="b")[
+        "teacher_evidence"
+    ] is None
+
+    wrong_source = deepcopy(rows)
+    wrong_source[0]["source"]["row"] += 1
+    wrong_digest = deepcopy(rows)
+    wrong_digest[0]["training_record_sha256"] = "0" * 64
+    inserted = [*rows, {**rows[1], "id": "new"}]
+    partial_origin = {**origin, "reviewer": "partial"}
+    packet = export_packet(root, **partial_origin)
+    packet["items"][0]["verdicts"]["A"] = "correct"
+    partial = apply_packets(root, [packet], **partial_origin)
+    partial_context = {**partial_origin, "id": "pair", "receipt_sha256": partial["receipt_sha256"]}
+    cases = [
+        (rows, {**provenance, "arm": "second"}, "a", "does not match the reviewed training arm"),
+        (list(reversed(rows)), provenance, "a", "does not preserve the original training position"),
+        (inserted, provenance, "new", "does not preserve the original training position"),
+        (wrong_source, provenance, "a", "disagrees with its reference"),
+        (wrong_digest, provenance, "a", "disagrees with its reference"),
+        (rows, {**provenance, "review_context": partial_context}, "a", "requires a completed paired review"),
+    ]
+    for records, lineage, sample_id, error in cases:
+        candidate = _publish(training, records, provenance=lineage)
+        with pytest.raises(ValueError, match=error):
+            trace_repair(root, teacher, candidate_sha256=candidate, sample_id=sample_id)
 
     previous = sorted((root / "training" / "snapshots").iterdir())
     wrong_target = {**repair, "previous_final": "8"}

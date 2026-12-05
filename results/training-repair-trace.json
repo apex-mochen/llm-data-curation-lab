@@ -1,0 +1,129 @@
+{
+  "base": {
+    "source": "simulation",
+    "comparison_sha256": "8107d38b3cabe471cb7b2d31845bc5c08136e2f3fe360048abca40cf11f0ee34",
+    "review_receipt_sha256": "f3ba1d140932ac718281a6eeb841453557e8d184dbf5934bc9b3dc052da95669",
+    "teacher_sha256": "1466ca3e2cab98cf76f819ac5483ffb7c8fc2906e31fdd14d5bf1f0ad4a9f52c",
+    "valid": {
+      "clean": {
+        "repair_sha256": "c388d2782afadd67d7056356a569c17e1b166ec3e4f86e6880ca7856c3708b44",
+        "parent_sha256": "3d66692c5e024e42f8fb65108dba7a62018f038acdf6531010765fb53b125350",
+        "rows": 24,
+        "repaired": 6,
+        "trace_sha256": "0654e15103f0b92c37f2606c84009e2ffc929f371612fa34ebd8cfbcd6b09af8"
+      },
+      "refill": {
+        "repair_sha256": "08060da771baec7138fde07218eef0058c252a44dcd754f329052d690b1fe395",
+        "parent_sha256": "dacd5eaa46bebfc65d662bcce1874374fa70e913a3ece7f88e1dacfe0064910e",
+        "rows": 24,
+        "repaired": 3,
+        "trace_sha256": "997680e55dbd865df3e038e35787cbb1d36780aa79779ae320f59d8a9c72f854"
+      }
+    },
+    "inconsistent": {
+      "wrong_arm": {
+        "snapshot_sha256": "38bb515431fb2da80f24930f8cb40b53696be4ee1aabcb8bd26e42d101e58b79",
+        "exit_code": 0,
+        "stdout_bytes": 14431,
+        "error": null
+      },
+      "moved_row": {
+        "snapshot_sha256": "bd3421417fc7bb5ac09e2b6199d1b59df961bf7c4e416cd46e03e16548bc6cef",
+        "exit_code": 0,
+        "stdout_bytes": 14430,
+        "error": null
+      },
+      "added_row": {
+        "snapshot_sha256": "7b8f1ba682c90f74a6b05a635cba8715440286f50e89b4d0542d68f023c7892f",
+        "exit_code": 0,
+        "stdout_bytes": 10751,
+        "error": null
+      },
+      "wrong_source_row": {
+        "snapshot_sha256": "3c7426a878df228df2c9ee9b14123fcfc6d8e0e07676e4205afc42517b4a6ff3",
+        "exit_code": 0,
+        "stdout_bytes": 14430,
+        "error": null
+      },
+      "stale_record_digest": {
+        "snapshot_sha256": "e321f2aca7496d55106f0bd5b49b085453ee7cad6ef6689081009e0dcfbe6d78",
+        "exit_code": 0,
+        "stdout_bytes": 14430,
+        "error": null
+      },
+      "partial_review_receipt": {
+        "snapshot_sha256": "bfeb125f9b684280d190ecbc745f4791854548cfb52eec51381efe47292017a0",
+        "exit_code": 0,
+        "stdout_bytes": 14433,
+        "error": null
+      }
+    }
+  },
+  "candidate": {
+    "source": "simulation",
+    "comparison_sha256": "8107d38b3cabe471cb7b2d31845bc5c08136e2f3fe360048abca40cf11f0ee34",
+    "review_receipt_sha256": "f3ba1d140932ac718281a6eeb841453557e8d184dbf5934bc9b3dc052da95669",
+    "teacher_sha256": "1466ca3e2cab98cf76f819ac5483ffb7c8fc2906e31fdd14d5bf1f0ad4a9f52c",
+    "valid": {
+      "clean": {
+        "repair_sha256": "c388d2782afadd67d7056356a569c17e1b166ec3e4f86e6880ca7856c3708b44",
+        "parent_sha256": "3d66692c5e024e42f8fb65108dba7a62018f038acdf6531010765fb53b125350",
+        "rows": 24,
+        "repaired": 6,
+        "trace_sha256": "0654e15103f0b92c37f2606c84009e2ffc929f371612fa34ebd8cfbcd6b09af8"
+      },
+      "refill": {
+        "repair_sha256": "08060da771baec7138fde07218eef0058c252a44dcd754f329052d690b1fe395",
+        "parent_sha256": "dacd5eaa46bebfc65d662bcce1874374fa70e913a3ece7f88e1dacfe0064910e",
+        "rows": 24,
+        "repaired": 3,
+        "trace_sha256": "997680e55dbd865df3e038e35787cbb1d36780aa79779ae320f59d8a9c72f854"
+      }
+    },
+    "inconsistent": {
+      "wrong_arm": {
+        "snapshot_sha256": "38bb515431fb2da80f24930f8cb40b53696be4ee1aabcb8bd26e42d101e58b79",
+        "exit_code": 1,
+        "stdout_bytes": 0,
+        "error": "ValueError: repair parent does not match the reviewed training arm"
+      },
+      "moved_row": {
+        "snapshot_sha256": "bd3421417fc7bb5ac09e2b6199d1b59df961bf7c4e416cd46e03e16548bc6cef",
+        "exit_code": 1,
+        "stdout_bytes": 0,
+        "error": "ValueError: repair does not preserve the original training position gsm8k-train:1271"
+      },
+      "added_row": {
+        "snapshot_sha256": "7b8f1ba682c90f74a6b05a635cba8715440286f50e89b4d0542d68f023c7892f",
+        "exit_code": 1,
+        "stdout_bytes": 0,
+        "error": "ValueError: repair does not preserve the original training position gsm8k-train:7346"
+      },
+      "wrong_source_row": {
+        "snapshot_sha256": "3c7426a878df228df2c9ee9b14123fcfc6d8e0e07676e4205afc42517b4a6ff3",
+        "exit_code": 1,
+        "stdout_bytes": 0,
+        "error": "ValueError: the stored repair disagrees with its reference gsm8k-train:1271"
+      },
+      "stale_record_digest": {
+        "snapshot_sha256": "e321f2aca7496d55106f0bd5b49b085453ee7cad6ef6689081009e0dcfbe6d78",
+        "exit_code": 1,
+        "stdout_bytes": 0,
+        "error": "ValueError: the stored repair disagrees with its reference gsm8k-train:1271"
+      },
+      "partial_review_receipt": {
+        "snapshot_sha256": "bfeb125f9b684280d190ecbc745f4791854548cfb52eec51381efe47292017a0",
+        "exit_code": 1,
+        "stdout_bytes": 0,
+        "error": "ValueError: repair context requires a completed paired review"
+      }
+    }
+  },
+  "base_revision": "d49f0130f627ce5afb1a182baa926e45e01ed898",
+  "runtime": {
+    "platform": "Windows",
+    "python": "3.12.14",
+    "tests_passed": 147,
+    "human_judgments": 0
+  }
+}
