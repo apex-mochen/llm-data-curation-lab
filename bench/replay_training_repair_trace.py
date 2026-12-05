@@ -28,11 +28,20 @@ def run_trace(root, teacher, snapshot, sample_id):
     )
 
 
-def replay(root, teacher, reference):
+def run_verify(root, teacher, snapshot):
+    return subprocess.run(
+        [sys.executable, "-m", "curation_lab.training_repair", str(root), "verify", str(teacher),
+         "--candidate", snapshot],
+        capture_output=True, encoding="utf-8", check=False,
+    )
+
+
+def replay(root, teacher, reference, *, verify_all=False):
     training = root / "training"
     feedback = reference["feedback"]
     assert feedback["source"] == "simulation"
     results = {}
+    pack_checks = {}
     for arm, archived in reference["arms"].items():
         snapshot = archived["candidate_sha256"]
         provenance, rows = read_snapshot(training, snapshot)
@@ -50,6 +59,13 @@ def replay(root, teacher, reference):
         assert all(not trace["training"]["changes"][0]["moved"] for trace in traces)
         results[arm] = {"repair_sha256": snapshot, "parent_sha256": provenance["parent_sha256"], "rows": len(traces),
                         "repaired": len(verified), "trace_sha256": hashlib.sha256(_line(traces).encode()).hexdigest()}
+        if verify_all:
+            check = run_verify(root, teacher, snapshot)
+            assert check.returncode == 0, check.stderr
+            pack = json.loads(check.stdout)
+            assert pack["rows"] == len(traces) and set(pack["repaired_ids"]) == set(verified)
+            assert pack["corrected_target_ids"] == rebuilt["corrected_target_ids"]
+            pack_checks[arm] = pack
 
     archived = reference["arms"]["clean"]
     provenance, rows = read_snapshot(training, archived["candidate_sha256"])
@@ -90,17 +106,44 @@ def replay(root, teacher, reference):
         outcomes[name] = {"snapshot_sha256": snapshot, "exit_code": result.returncode,
                           "stdout_bytes": len(result.stdout.encode()),
                           "error": result.stderr.rstrip().splitlines()[-1] if result.returncode else None}
-    return {"source": feedback["source"], "comparison_sha256": feedback["comparison_sha256"],
+    report = {"source": feedback["source"], "comparison_sha256": feedback["comparison_sha256"],
             "review_receipt_sha256": feedback["receipt_sha256"], "teacher_sha256": reference["teacher_sha256"],
             "valid": results, "inconsistent": outcomes}
+    if verify_all:
+        anchor = next(row["id"] for row in rows if row["id"] not in archived["repaired_ids"])
+        mismatches = {
+            "another_changed_row": wrong_source,
+            "another_inserted_row": [*rows, inserted],
+            "another_removed_row": [row for row in rows if row["id"] != sample_id],
+            "another_reordered_pair": [*rows[:index], rows[-1], *rows[index + 1:-1], rows[index]],
+        }
+        rejected = {}
+        for name, records in mismatches.items():
+            snapshot = _publish(training, records, provenance=provenance)
+            # The single-row lookup has valid evidence for this completely unrelated row.
+            trace = run_trace(root, teacher, snapshot, anchor)
+            assert trace.returncode == 0, trace.stderr
+            check = run_verify(root, teacher, snapshot)
+            assert check.returncode != 0 and not check.stdout
+            rejected[name] = {
+                "snapshot_sha256": snapshot,
+                "traced_id": anchor,
+                "trace_exit_code": trace.returncode,
+                "verify_exit_code": check.returncode,
+                "verify_stdout_bytes": len(check.stdout.encode()),
+                "error": check.stderr.rstrip().splitlines()[-1],
+            }
+        report["whole_pack"] = {"valid": pack_checks, "out_of_scope_for_single_row": rejected}
+    return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ("comparison", "teacher", "reference", "output"):
         parser.add_argument(f"--{field}", type=Path, required=True)
+    parser.add_argument("--verify-all", action="store_true")
     args = parser.parse_args()
     working = args.output / "comparison"
     shutil.copytree(args.comparison, working)
-    receipt = replay(working, args.teacher, json.loads(args.reference.read_bytes()))
+    receipt = replay(working, args.teacher, json.loads(args.reference.read_bytes()), verify_all=args.verify_all)
     (args.output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")

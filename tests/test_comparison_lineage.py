@@ -7,7 +7,7 @@ import pytest
 from curation_lab.comparison_lineage import FORMAT, _publish, stage_comparison, trace_comparison
 from curation_lab.comparison_feedback import apply_packets, export_packet, trace_feedback
 from curation_lab.release import ReleaseReader, ReleaseWriter
-from curation_lab.training_repair import stage_repair, trace_repair
+from curation_lab.training_repair import stage_repair, trace_repair, verify_repair
 
 
 def example():
@@ -113,6 +113,15 @@ def test_stage_teacher_notes_in_the_original_training_order(tmp_path):
     assert trace_repair(root, teacher, candidate_sha256=result["candidate_sha256"], sample_id="b")[
         "teacher_evidence"
     ] is None
+    assert verify_repair(root, teacher, candidate_sha256=result["candidate_sha256"]) == {
+        "candidate_sha256": result["candidate_sha256"],
+        "parent_sha256": result["parent_sha256"],
+        "teacher_sha256": snapshot,
+        "rows": 2,
+        "unchanged_rows": 1,
+        "repaired_ids": ["a"],
+        "corrected_target_ids": ["a"],
+    }
 
     wrong_source = deepcopy(rows)
     wrong_source[0]["source"]["row"] += 1
@@ -136,6 +145,20 @@ def test_stage_teacher_notes_in_the_original_training_order(tmp_path):
         candidate = _publish(training, records, provenance=lineage)
         with pytest.raises(ValueError, match=error):
             trace_repair(root, teacher, candidate_sha256=candidate, sample_id=sample_id)
+
+    # Both candidates still return a legitimate trace for "b". Whole-pack
+    # validation finds the inconsistent row outside the trace request.
+    invalid = _publish(training, wrong_source, provenance=provenance)
+    assert trace_repair(root, teacher, candidate_sha256=invalid, sample_id="b")["teacher_evidence"] is None
+    with pytest.raises(ValueError, match="disagrees with its reference a"):
+        verify_repair(root, teacher, candidate_sha256=invalid)
+    invalid = _publish(training, inserted, provenance=provenance)
+    assert trace_repair(root, teacher, candidate_sha256=invalid, sample_id="b")["teacher_evidence"] is None
+    with pytest.raises(ValueError, match="row count"):
+        verify_repair(root, teacher, candidate_sha256=invalid)
+    invalid = _publish(training, list(reversed(rows)), provenance=provenance)
+    with pytest.raises(ValueError, match="training position"):
+        verify_repair(root, teacher, candidate_sha256=invalid)
 
     previous = sorted((root / "training" / "snapshots").iterdir())
     wrong_target = {**repair, "previous_final": "8"}

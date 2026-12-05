@@ -922,6 +922,28 @@ python -m bench.replay_training_repair_trace --comparison REPLAY/feedback/one-sh
   --teacher TEACHER/repairs --reference REPLAY/repair-replay.json --output TRACE_REPLAY
 ```
 
+### Verify an entire repaired training pack
+
+Before handing a staged repair to a trainer, verify every ordered row against
+its reviewed parent and the pinned teacher evidence.
+
+```bash
+python -m curation_lab.training_repair COMPARISON verify TEACHER/repairs \
+  --candidate CANDIDATE_SHA256
+```
+
+The command streams both snapshots and emits a receipt only after every row
+passes. Changed rows must match the teacher-backed reconstruction. The receipt
+includes the unchanged row count and identifies which rows and training targets
+were repaired.
+
+The [whole-pack replay](results/whole-pack-repair-verification.json) checked
+48 rows across the two archived GSM8K packs, including nine repairs. It
+rejected four releases where the selected sample still traced successfully but
+another row had changed, moved, disappeared or been inserted. The replay uses
+recorded simulated review receipts. Add `--verify-all` to the benchmark above
+to reproduce both checks.
+
 ### Trace calculator observation repairs
 
 The [controlled arithmetic replay](https://github.com/apex-mochen/stem-data-lab/tree/620b0baac01c6552bb77df3e1b9839e8c62ae3f1/experiments/ade-trajectory-selection#calculator-observation-verification-and-repair-replay) uses 17 real calculator steps

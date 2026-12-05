@@ -93,6 +93,17 @@ def _reviewed_pack(root, case_id, feedback, arm):
     return review, arm_link["training_snapshot_sha256"]
 
 
+def _bound_review(root, provenance):
+    if provenance.get("format") != FORMAT or provenance.get("purpose") != "training-repair-candidate":
+        raise ValueError("expected a staged repair candidate")
+    context = dict(provenance["review_context"])
+    review_id = context.pop("id")
+    review, parent = _reviewed_pack(root, review_id, context, provenance["arm"])
+    if parent != provenance["parent_sha256"]:
+        raise ValueError("repair parent does not match the reviewed training arm")
+    return review, parent
+
+
 def stage_repair(directory, teacher_directory, *, case_id, feedback, arm, teacher_sha256, sample_ids):
     """Publish teacher-supported edits while retaining the original IDs and order."""
     root = Path(directory)
@@ -137,15 +148,11 @@ def trace_repair(directory, teacher_directory, *, candidate_sha256, sample_id):
     root = Path(directory)
     source = trace_release_sample(root / "training", sample_id, snapshots=(candidate_sha256,))["history"][0]
     provenance = source["provenance"]
-    if provenance.get("format") != FORMAT or source["match"] is None:
+    if source["match"] is None:
         raise ValueError("expected a sample in a staged repair candidate")
-    context = dict(provenance["review_context"])
-    review_id = context.pop("id")
-    review, reviewed_parent = _reviewed_pack(root, review_id, context, provenance["arm"])
-    if reviewed_parent != provenance["parent_sha256"]:
-        raise ValueError("repair parent does not match the reviewed training arm")
+    review, parent = _bound_review(root, provenance)
     comparison = compare_release_samples(
-        root / "training", [sample_id], before_sha256=provenance["parent_sha256"], after_sha256=candidate_sha256
+        root / "training", [sample_id], before_sha256=parent, after_sha256=candidate_sha256
     )
     [change] = comparison["changes"]
     if change["before"] is None or change["moved"]:
@@ -165,6 +172,53 @@ def trace_repair(directory, teacher_directory, *, candidate_sha256, sample_id):
     }
 
 
+def verify_repair(directory, teacher_directory, *, candidate_sha256):
+    """Verify every ordered training row before approving a staged repair pack."""
+    root = Path(directory)
+    training = root / "training"
+    with ReleaseReader(training, snapshot_sha256=candidate_sha256) as candidate:
+        provenance = candidate.provenance
+        _, parent_sha256 = _bound_review(root, provenance)
+        teacher_sha256 = provenance["teacher_sha256"]
+        teacher_provenance, evidence = _evidence(teacher_directory, teacher_sha256)
+        with ReleaseReader(training, snapshot_sha256=parent_sha256) as parent:
+            if parent.num_rows != candidate.num_rows:
+                raise ValueError("repair changes the original training row count")
+            seen = set()
+            repaired = []
+            corrected = []
+            for index, (original_line, revised_line) in enumerate(zip(parent, candidate, strict=True)):
+                original = json.loads(original_line)
+                sample_id = original["id"]
+                if sample_id in seen:
+                    raise ValueError(f"duplicate sample ID in the reviewed pack {sample_id}")
+                seen.add(sample_id)
+                if original_line == revised_line:
+                    continue
+                revised = json.loads(revised_line)
+                if revised["id"] != sample_id:
+                    raise ValueError(f"repair does not preserve the original training position {index}")
+                repair = evidence.get(sample_id)
+                if repair is None or revised_line != _line(
+                    _repaired_row(original, repair, teacher_provenance)
+                ).encode():
+                    raise ValueError(f"the stored repair disagrees with its reference {sample_id}")
+                repaired.append(sample_id)
+                if revised["training_example"]["conversations"][1] != original["training_example"]["conversations"][1]:
+                    corrected.append(sample_id)
+    if not repaired:
+        raise ValueError("repair candidate has no repaired rows")
+    return {
+        "candidate_sha256": candidate_sha256,
+        "parent_sha256": parent_sha256,
+        "teacher_sha256": teacher_sha256,
+        "rows": len(seen),
+        "unchanged_rows": len(seen) - len(repaired),
+        "repaired_ids": repaired,
+        "corrected_target_ids": corrected,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -178,6 +232,9 @@ def main():
     trace.add_argument("teacher_directory", type=Path)
     trace.add_argument("--candidate", required=True)
     trace.add_argument("sample_id")
+    verify = sub.add_parser("verify")
+    verify.add_argument("teacher_directory", type=Path)
+    verify.add_argument("--candidate", required=True)
     args = parser.parse_args()
     if args.action == "stage":
         feedback = dict(
@@ -192,10 +249,12 @@ def main():
             teacher_sha256=args.teacher_snapshot,
             sample_ids=args.ids,
         )
-    else:
+    elif args.action == "trace":
         result = trace_repair(
             args.directory, args.teacher_directory, candidate_sha256=args.candidate, sample_id=args.sample_id
         )
+    else:
+        result = verify_repair(args.directory, args.teacher_directory, candidate_sha256=args.candidate)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

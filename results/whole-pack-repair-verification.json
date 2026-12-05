@@ -1,0 +1,82 @@
+{
+  "valid": {
+    "clean": {
+      "candidate_sha256": "c388d2782afadd67d7056356a569c17e1b166ec3e4f86e6880ca7856c3708b44",
+      "parent_sha256": "3d66692c5e024e42f8fb65108dba7a62018f038acdf6531010765fb53b125350",
+      "teacher_sha256": "1466ca3e2cab98cf76f819ac5483ffb7c8fc2906e31fdd14d5bf1f0ad4a9f52c",
+      "rows": 24,
+      "unchanged_rows": 18,
+      "repaired_ids": [
+        "gsm8k-train:1892",
+        "gsm8k-train:1271",
+        "gsm8k-train:2614",
+        "gsm8k-train:488",
+        "gsm8k-train:3545",
+        "gsm8k-train:439"
+      ],
+      "corrected_target_ids": [
+        "gsm8k-train:1892",
+        "gsm8k-train:1271",
+        "gsm8k-train:2614",
+        "gsm8k-train:488",
+        "gsm8k-train:3545",
+        "gsm8k-train:439"
+      ]
+    },
+    "refill": {
+      "candidate_sha256": "08060da771baec7138fde07218eef0058c252a44dcd754f329052d690b1fe395",
+      "parent_sha256": "dacd5eaa46bebfc65d662bcce1874374fa70e913a3ece7f88e1dacfe0064910e",
+      "teacher_sha256": "1466ca3e2cab98cf76f819ac5483ffb7c8fc2906e31fdd14d5bf1f0ad4a9f52c",
+      "rows": 24,
+      "unchanged_rows": 21,
+      "repaired_ids": [
+        "gsm8k-train:1271",
+        "gsm8k-train:488",
+        "gsm8k-train:3545"
+      ],
+      "corrected_target_ids": [
+        "gsm8k-train:1271",
+        "gsm8k-train:488",
+        "gsm8k-train:3545"
+      ]
+    }
+  },
+  "out_of_scope_for_single_row": {
+    "another_changed_row": {
+      "snapshot_sha256": "3c7426a878df228df2c9ee9b14123fcfc6d8e0e07676e4205afc42517b4a6ff3",
+      "traced_id": "gsm8k-train:2723",
+      "trace_exit_code": 0,
+      "verify_exit_code": 1,
+      "verify_stdout_bytes": 0,
+      "error": "ValueError: the stored repair disagrees with its reference gsm8k-train:1271"
+    },
+    "another_inserted_row": {
+      "snapshot_sha256": "7b8f1ba682c90f74a6b05a635cba8715440286f50e89b4d0542d68f023c7892f",
+      "traced_id": "gsm8k-train:2723",
+      "trace_exit_code": 0,
+      "verify_exit_code": 1,
+      "verify_stdout_bytes": 0,
+      "error": "ValueError: repair changes the original training row count"
+    },
+    "another_removed_row": {
+      "snapshot_sha256": "11a332c05527794714b3f459d23c8e45a280f54dc0e4767de56de13db8972976",
+      "traced_id": "gsm8k-train:2723",
+      "trace_exit_code": 0,
+      "verify_exit_code": 1,
+      "verify_stdout_bytes": 0,
+      "error": "ValueError: repair changes the original training row count"
+    },
+    "another_reordered_pair": {
+      "snapshot_sha256": "616acc87c5b8c6f86ba369fa9c16d41f3c4647af666b167ab3bc1312d240ef89",
+      "traced_id": "gsm8k-train:2723",
+      "trace_exit_code": 0,
+      "verify_exit_code": 1,
+      "verify_stdout_bytes": 0,
+      "error": "ValueError: repair does not preserve the original training position 5"
+    }
+  },
+  "source": "simulation",
+  "comparison_sha256": "8107d38b3cabe471cb7b2d31845bc5c08136e2f3fe360048abca40cf11f0ee34",
+  "review_receipt_sha256": "f3ba1d140932ac718281a6eeb841453557e8d184dbf5934bc9b3dc052da95669",
+  "teacher_sha256": "1466ca3e2cab98cf76f819ac5483ffb7c8fc2906e31fdd14d5bf1f0ad4a9f52c"
+}
