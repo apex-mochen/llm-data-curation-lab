@@ -3,9 +3,11 @@
 import argparse
 from collections import Counter
 from hashlib import sha256
+from itertools import islice
 import json
 from pathlib import Path
 import re
+import sys
 
 from .openthoughts_source import attach_source_rows, attach_source_rows_many
 from .release import ReleaseReader, ReleaseWriter
@@ -334,7 +336,11 @@ def main():
             )
     except (KeyError, OSError, TypeError, ValueError) as exc:
         parser.exit(2, f"ADE selection verification failed: {exc}\n")
-    print(json.dumps(result, indent=2))
+    # Batch encoder writes to bound the temporary serialization buffer.
+    chunks = json.JSONEncoder(indent=2).iterencode(result)
+    while block := "".join(islice(chunks, 1024)):
+        sys.stdout.write(block)
+    sys.stdout.write("\n")
 
 
 if __name__ == "__main__":

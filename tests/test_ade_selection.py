@@ -1,10 +1,11 @@
 import json
 from hashlib import sha256
+import sys
 
 import pytest
 
 from curation_lab import openthoughts_source
-from curation_lab.ade_selection import SOURCE_REVISION, _summarize, stage, trace, trace_many
+from curation_lab.ade_selection import SOURCE_REVISION, _summarize, main, stage, trace, trace_many
 from curation_lab.release import ReleaseWriter, verify_release
 
 
@@ -106,7 +107,7 @@ def test_staged_comparison_preserves_lineage_and_surviving_positions(fixture, tm
         verify_release(output / "packs", snapshot_sha256=arm["manifest_sha256"])
 
 
-def test_trace_verifies_source_and_rebuilds_pool_records(fixture, tmp_path, monkeypatch):
+def test_trace_verifies_source_and_rebuilds_pool_records(fixture, tmp_path, monkeypatch, capsys):
     arrow = pytest.importorskip("pyarrow")
     parquet = pytest.importorskip("pyarrow.parquet")
     bundle, pins, keys = fixture
@@ -182,10 +183,24 @@ def test_trace_verifies_source_and_rebuilds_pool_records(fixture, tmp_path, monk
         trace(output, **{**options, "snapshot_sha256": wrong_pointer["snapshot_sha256"]}, source_shard=shard)
     with pytest.raises(ValueError, match="does not reproduce the pool record"):
         trace_many(output, [options, {**options, "snapshot_sha256": wrong_pointer["snapshot_sha256"]}], source_shard=shard)
+    request_file = tmp_path / "requests.json"
+    _write(request_file, requests)
+    monkeypatch.setattr(sys, "argv", [
+        "ade_selection", "trace-many", str(output), str(request_file), "--source-shard", str(shard),
+    ])
+    main()
+    assert capsys.readouterr().out == json.dumps(batch, indent=2) + "\n"
+
     with shard.open("ab") as stream:
         stream.write(b"wrong version")
     with pytest.raises(ValueError, match="source Parquet shard SHA-256"):
         trace(output, **options, source_shard=shard)
+    with pytest.raises(SystemExit) as failure:
+        main()
+    assert failure.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "source Parquet shard SHA-256" in captured.err
 
 
 def test_rejects_stale_pool_and_undeclared_reordering(fixture, tmp_path):

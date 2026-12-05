@@ -1047,6 +1047,20 @@ python -m curation_lab.ade_selection trace-many releases trace-requests.json --s
 Omit `sample_ids` to trace the declared exchanges for that comparison. A
 source or pool mismatch fails the entire request before any report is printed.
 
+The CLI verifies the full batch before writing the formatted JSON in chunks.
+With the three original OpenThoughts seeds repeated to 12 requests, the
+339 MB response matched byte for byte. Median peak working set fell from
+1,280 to 315 MiB and startup-to-exit time fell from 3.23 to 2.58 seconds
+over three alternating pairs on Windows. The 12-request case was replayed
+against a second independently published copy of the same releases.
+
+```bash
+python -m bench.replay_ade_trace_stdout "$BASELINE" "$CANDIDATE" releases stage-receipt.json "$SHARD" replay-out
+```
+
+Use the receipt from `ade_selection stage`, the Parquet shard it pins, and
+the `bench` and `review` extras. [Raw CLI metrics](results/ade-trace-stdout.json)
+
 On the frozen OpenThoughts comparison and syntax repair, four reports
 covering 3,072 historical training positions and 1,054 distinct source rows
 were byte-identical to sequential tracing. Across three paired Windows CPU
