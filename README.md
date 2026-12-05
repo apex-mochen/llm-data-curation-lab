@@ -906,6 +906,44 @@ with the corresponding source records. The original training pack and its
 evaluation evidence stay available by digest. Training candidates require
 explicit adoption by a consumer.
 
+Tracing uses the pinned review receipt to verify the parent training arm. The
+sample must occupy the same position in both snapshots. For a changed row,
+the trace reconstructs the full record from the original row and teacher
+evidence, including source metadata and training-content digests.
+
+The [GSM8K repair trace replay](results/training-repair-trace.json) covers both
+24-row packs from the [archived STEM comparison](https://github.com/apex-mochen/stem-data-lab/tree/2f80e6838c68f444d1f4b279162ca612b954d208/experiments/ade-matched-llamafactory/refill/sft).
+Generate the comparison directory and `repair-replay.json` with STEM's
+`replay_training_repair.py`, then replay the trace against the same teacher
+release.
+
+```bash
+python -m bench.replay_training_repair_trace --comparison REPLAY/feedback/one-shot \
+  --teacher TEACHER/repairs --reference REPLAY/repair-replay.json --output TRACE_REPLAY
+```
+
+### Verify an entire repaired training pack
+
+Before handing a staged repair to a trainer, verify every ordered row against
+its reviewed parent and the pinned teacher evidence.
+
+```bash
+python -m curation_lab.training_repair COMPARISON verify TEACHER/repairs \
+  --candidate CANDIDATE_SHA256
+```
+
+The command streams both snapshots and emits a receipt only after every row
+passes. Changed rows must match the teacher-backed reconstruction. The receipt
+includes the unchanged row count and identifies which rows and training targets
+were repaired.
+
+The [whole-pack replay](results/whole-pack-repair-verification.json) checked
+48 rows across the two archived GSM8K packs, including nine repairs. It
+rejected four releases where the selected sample still traced successfully but
+another row had changed, moved, disappeared or been inserted. The replay uses
+recorded simulated review receipts. Add `--verify-all` to the benchmark above
+to reproduce both checks.
+
 ### Trace calculator observation repairs
 
 The [controlled arithmetic replay](https://github.com/apex-mochen/stem-data-lab/tree/620b0baac01c6552bb77df3e1b9839e8c62ae3f1/experiments/ade-trajectory-selection#calculator-observation-verification-and-repair-replay) uses 17 real calculator steps
@@ -934,3 +972,146 @@ matches, 34 mismatches and 34 withheld results. Independent publications
 reproduce the evidence digest and preserve the baseline and blind packet.
 The receipt gives the `observation_evidence_sha256` required to read the
 auxiliary release by digest.
+
+### Trace a fixed-budget ADE selection to its source
+
+The [OpenThoughts selection replay](https://github.com/apex-mochen/stem-data-lab/tree/12173774fae7852e25f991c6a35c658a2f7fd672/experiments/ade-native-token-budget#exact-budget-selection-on-openthoughts)
+produces two ordered training selections per seed. Curation Lab publishes
+each arm by digest and links every selected ID to its original Parquet row,
+the exact pool record, and the native input-and-label fingerprint.
+
+The [replay receipt](results/ade-selection-lineage.json) covers 2,304 ordered
+records across three seeds. Each seed keeps 372 rows at their original
+positions, removes 12 rows, and adds 12 rows. The input and supervised
+token totals, length distribution, and per-example padding estimate match.
+Two independent publications reproduced every snapshot digest. The
+published comparison contains provenance and hashes for the six packs.
+
+Prepare the pinned source, token audit, selection manifest, and Linux handoff
+receipt using the linked replay. Copy them into `BUNDLE` as `pool.jsonl`,
+`input.json`, `rows.jsonl`, `matched.json`, and `native.json`. Use the
+[frozen checksums](results/ade-selection-lineage-inputs.json) as
+`BUNDLE/bundle.json`.
+
+```bash
+python -m curation_lab.ade_selection stage BUNDLE releases \
+  --bundle-sha256 dc439093aa72f6009b8f76d21c1832351b0b6519fc28bf7210a682a0d6640bea
+
+python -m curation_lab.ade_selection trace releases \
+  --snapshot 5b3d25ca67bea2d616d975efb8ef27a5d35c7cf06083a577800f8d96bdda1652 \
+  --seed 13 --id openthoughts-1027 --id openthoughts-0032
+```
+
+To replay and verify both publications, run
+`python -m bench.replay_ade_selection BUNDLE runs/ade-lineage --bundle-sha256 BUNDLE_SHA`.
+
+### Stage a syntax repair against the verified selection
+
+The [Python label audit](https://github.com/apex-mochen/stem-data-lab/tree/39274d84db0493389d30efc6b9e531ca267f81d0/experiments/ade-native-token-budget#check-python-syntax-in-retained-labels)
+found one invalid Python target in the seed-27 matched pack. The new
+candidate changes exactly two selection positions and keeps the token and
+label budgets. Curation Lab reuses the existing parent pack by digest.
+It checks the parent order and the Engine data and label fingerprints
+before publishing the repair. The parent comparison remains readable.
+
+Stage the original comparison in `releases` first. Copy the generated
+`syntax-repair.json` into the repair bundle as `matched.json`, the syntax
+audit as `syntax-audit.json`, and the native repair handoff receipt as
+`native.json`. Reuse the original pool, source map, and row receipts.
+Use the [syntax repair pins](results/ade-syntax-repair-inputs.json) as
+`bundle.json`.
+
+```bash
+python -m curation_lab.ade_selection stage REPAIR_BUNDLE releases \
+  --bundle-sha256 3d9d33d8a8fdc941fd3f8c9c1053a6f461a80386fee0f7e814688e0f9dbdd764
+
+python -m curation_lab.ade_selection trace releases \
+  --snapshot fd018030aa5da2795517c6f499a53385f54be52a1947eea528b15f7c49f13695 \
+  --seed 27
+```
+
+The [native pack and snapshot receipt](results/ade-syntax-repair.json)
+records the old and new pack digests and the exchanged IDs.
+
+### Open the source record for a changed example
+
+Pass the original OpenThoughts Parquet shard to the trace command. The
+command uses the source digest stored in the two training snapshots, reads
+the relevant row groups, and verifies that the normalized source row
+reproduces the recorded pool record. Each matching case receives its raw
+source and normalized conversations alongside the versioned training
+positions and fingerprints. Omit `--source-shard` for the compact trace.
+The source option uses the `review` dependency extra.
+
+```bash
+python -m curation_lab.ade_selection trace releases \
+  --snapshot fd018030aa5da2795517c6f499a53385f54be52a1947eea528b15f7c49f13695 \
+  --seed 27 --id openthoughts-1174 --id openthoughts-3646 \
+  --source-shard "$SHARD"
+```
+
+In this repair, `openthoughts-3646` takes the zero-based training position
+111 of `openthoughts-1174`. Both originals can be read from their pinned
+Parquet rows. The [replay receipt](results/ade-source-drilldown.json) covers
+3,072 historical training positions and 1,054 distinct source records across
+the original and repaired packs. Both independent publications produced the
+same source and pool results.
+
+```bash
+python -m bench.replay_ade_source releases "$SHARD" BUNDLE/pool.jsonl BUNDLE/input.json
+```
+
+### Trace several selections from one Parquet shard
+
+Use `trace-many` to check several seeds or snapshot versions together. It
+requires a shared source shard and pool. The command hashes the shard once,
+reads the union of requested source rows, and checks every normalized record
+against its own historical fingerprint. Reports preserve request order and
+include the same positions and source evidence as individual traces.
+
+Save the comparison requests in `trace-requests.json`.
+
+```json
+[
+  {"snapshot_sha256": "5b3d25ca67bea2d616d975efb8ef27a5d35c7cf06083a577800f8d96bdda1652", "seed": "27"},
+  {"snapshot_sha256": "fd018030aa5da2795517c6f499a53385f54be52a1947eea528b15f7c49f13695", "seed": "27", "sample_ids": ["openthoughts-1174", "openthoughts-3646"]}
+]
+```
+
+```bash
+python -m curation_lab.ade_selection trace-many releases trace-requests.json --source-shard "$SHARD"
+```
+
+Omit `sample_ids` to trace the declared exchanges for that comparison. A
+source or pool mismatch fails the entire request before any report is printed.
+
+The CLI verifies the full batch before writing the formatted JSON in chunks.
+With the three original OpenThoughts seeds repeated to 12 requests, the
+339 MB response matched byte for byte. Median peak working set fell from
+1,280 to 315 MiB and startup-to-exit time fell from 3.23 to 2.58 seconds
+over three alternating pairs on Windows. The 12-request case was replayed
+against a second independently published copy of the same releases.
+
+```bash
+python -m bench.replay_ade_trace_stdout "$BASELINE" "$CANDIDATE" releases stage-receipt.json "$SHARD" replay-out
+```
+
+Use the receipt from `ade_selection stage`, the Parquet shard it pins, and
+the `bench` and `review` extras. [Raw CLI metrics](results/ade-trace-stdout.json)
+
+On the frozen OpenThoughts comparison and syntax repair, four reports
+covering 3,072 historical training positions and 1,054 distinct source rows
+were byte-identical to sequential tracing. Across three paired Windows CPU
+runs the median end-to-end time was 3.33 seconds sequentially and 1.89 seconds
+in a batch. The digest pass read 1,000,451,380 bytes sequentially and
+250,112,845 bytes in a batch. Median peak working set was 369.94 MiB and
+312.05 MiB respectively. The [paired measurements](results/ade-source-batch.json)
+include fresh process startup, the source verification and trace, JSON output,
+and its final digest. The source shard and releases were local files.
+
+```bash
+python -m bench.replay_ade_source_batch \
+  --baseline "$BASELINE" --candidate "$CANDIDATE" \
+  --releases releases --shard "$SHARD" --results results \
+  --out runs/ade-source-batch --pairs 3
+```

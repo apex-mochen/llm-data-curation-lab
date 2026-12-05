@@ -1,0 +1,122 @@
+{
+  "median_seconds": {
+    "sequential": 3.3322478999980376,
+    "batch": 1.8857486999986577
+  },
+  "runs": [
+    {
+      "pair": 1,
+      "seconds": 3.378649600002973,
+      "method": "sequential",
+      "reports": 4,
+      "positions": 3072,
+      "source_rows": 1054,
+      "status_counts": {
+        "unchanged": 1498,
+        "removed": 38,
+        "added": 38
+      },
+      "output_bytes": 110366138,
+      "output_sha256": "bc187f7363414b94e400e8762bb6455679fbb21d901c23c416c4aa0c3a6706ed",
+      "whole_shard_reads": 4,
+      "shard_bytes_hashed": 1000451380,
+      "source_rows_requested": 1574,
+      "peak_working_set_bytes": 396685312
+    },
+    {
+      "pair": 1,
+      "seconds": 1.9528063999969163,
+      "method": "batch",
+      "reports": 4,
+      "positions": 3072,
+      "source_rows": 1054,
+      "status_counts": {
+        "unchanged": 1498,
+        "removed": 38,
+        "added": 38
+      },
+      "output_bytes": 110366138,
+      "output_sha256": "bc187f7363414b94e400e8762bb6455679fbb21d901c23c416c4aa0c3a6706ed",
+      "whole_shard_reads": 1,
+      "shard_bytes_hashed": 250112845,
+      "source_rows_requested": 1054,
+      "peak_working_set_bytes": 323608576
+    },
+    {
+      "pair": 2,
+      "seconds": 1.8857486999986577,
+      "method": "batch",
+      "reports": 4,
+      "positions": 3072,
+      "source_rows": 1054,
+      "status_counts": {
+        "unchanged": 1498,
+        "removed": 38,
+        "added": 38
+      },
+      "output_bytes": 110366138,
+      "output_sha256": "bc187f7363414b94e400e8762bb6455679fbb21d901c23c416c4aa0c3a6706ed",
+      "whole_shard_reads": 1,
+      "shard_bytes_hashed": 250112845,
+      "source_rows_requested": 1054,
+      "peak_working_set_bytes": 327208960
+    },
+    {
+      "pair": 2,
+      "seconds": 3.3322478999980376,
+      "method": "sequential",
+      "reports": 4,
+      "positions": 3072,
+      "source_rows": 1054,
+      "status_counts": {
+        "unchanged": 1498,
+        "removed": 38,
+        "added": 38
+      },
+      "output_bytes": 110366138,
+      "output_sha256": "bc187f7363414b94e400e8762bb6455679fbb21d901c23c416c4aa0c3a6706ed",
+      "whole_shard_reads": 4,
+      "shard_bytes_hashed": 1000451380,
+      "source_rows_requested": 1574,
+      "peak_working_set_bytes": 378335232
+    },
+    {
+      "pair": 3,
+      "seconds": 3.3154492000030586,
+      "method": "sequential",
+      "reports": 4,
+      "positions": 3072,
+      "source_rows": 1054,
+      "status_counts": {
+        "unchanged": 1498,
+        "removed": 38,
+        "added": 38
+      },
+      "output_bytes": 110366138,
+      "output_sha256": "bc187f7363414b94e400e8762bb6455679fbb21d901c23c416c4aa0c3a6706ed",
+      "whole_shard_reads": 4,
+      "shard_bytes_hashed": 1000451380,
+      "source_rows_requested": 1574,
+      "peak_working_set_bytes": 387907584
+    },
+    {
+      "pair": 3,
+      "seconds": 1.790031500000623,
+      "method": "batch",
+      "reports": 4,
+      "positions": 3072,
+      "source_rows": 1054,
+      "status_counts": {
+        "unchanged": 1498,
+        "removed": 38,
+        "added": 38
+      },
+      "output_bytes": 110366138,
+      "output_sha256": "bc187f7363414b94e400e8762bb6455679fbb21d901c23c416c4aa0c3a6706ed",
+      "whole_shard_reads": 1,
+      "shard_bytes_hashed": 250112845,
+      "source_rows_requested": 1054,
+      "peak_working_set_bytes": 339685376
+    }
+  ]
+}

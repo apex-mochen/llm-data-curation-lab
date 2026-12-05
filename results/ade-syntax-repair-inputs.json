@@ -1,0 +1,10 @@
+{
+  "ade_revision": "d34aefe7b12d127442501cbf568ee3747e0a3107",
+  "parent_comparison_sha256": "5b3d25ca67bea2d616d975efb8ef27a5d35c7cf06083a577800f8d96bdda1652",
+  "pool.jsonl": "7722f999138b540af8562e2a5d89d56c2ae842e30d5458aae1799ccb29823e49",
+  "input.json": "1af6e5b4674161c2d57c1e6f3e6b1a47d9f25999ab814cbac528ccc8ebf77459",
+  "rows.jsonl": "05a7699fa341d6071ea4846782a8cebe7d0f988b0490c42f105a78888b2d1c1a",
+  "matched.json": "78105e5c0923bcf6f9edb7495d8d2dd419c8a43f548f005c1ce8ccf0df2787b2",
+  "native.json": "c4d2e41cf2879941e7bbaf4e18f93c0642cdd9e2ef982cf748a3be8f3b4ad5cb",
+  "syntax-audit.json": "484d1385b44872c7644da6a419d75aa388dd297b971f0b0ece82ceeb7736d615"
+}
