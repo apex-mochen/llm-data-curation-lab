@@ -185,8 +185,12 @@ def trace_repairs(directory, teacher_directory, *, candidate_sha256, sample_ids)
     return traces
 
 
-def verify_repair(directory, teacher_directory, *, candidate_sha256):
-    """Verify every ordered training row before approving a staged repair pack."""
+def verify_repair(directory, teacher_directory, *, candidate_sha256, stage_receipt=None):
+    """Verify the whole repair pack and optionally match its original stage receipt."""
+    if stage_receipt is not None and (
+        not isinstance(stage_receipt, dict) or stage_receipt.get("candidate_sha256") != candidate_sha256
+    ):
+        raise ValueError("stage receipt identifies a different repair candidate")
     root = Path(directory)
     training = root / "training"
     with ReleaseReader(training, snapshot_sha256=candidate_sha256) as candidate:
@@ -221,6 +225,19 @@ def verify_repair(directory, teacher_directory, *, candidate_sha256):
                     corrected.append(sample_id)
     if not repaired:
         raise ValueError("repair candidate has no repaired rows")
+    receipt_binding = {}
+    if stage_receipt is not None:
+        expected_receipt = {
+            **provenance,
+            "candidate_sha256": candidate_sha256,
+            "rows": len(seen),
+            "repaired_ids": sorted(repaired),
+            "corrected_target_ids": corrected,
+        }
+        for field, value in expected_receipt.items():
+            if field not in stage_receipt or _line(stage_receipt[field]) != _line(value):
+                raise ValueError(f"stage receipt differs from verified repair in {field}")
+        receipt_binding["stage_receipt_sha256"] = _digest(_line(expected_receipt).encode())
     return {
         "candidate_sha256": candidate_sha256,
         "parent_sha256": parent_sha256,
@@ -229,6 +246,7 @@ def verify_repair(directory, teacher_directory, *, candidate_sha256):
         "unchanged_rows": len(seen) - len(repaired),
         "repaired_ids": repaired,
         "corrected_target_ids": corrected,
+        **receipt_binding,
     }
 
 
@@ -252,6 +270,7 @@ def main():
     verify = sub.add_parser("verify")
     verify.add_argument("teacher_directory", type=Path)
     verify.add_argument("--candidate", required=True)
+    verify.add_argument("--stage-receipt", type=Path, help="Match a separately retained stage receipt.")
     args = parser.parse_args()
     if args.action == "stage":
         feedback = dict(
@@ -275,7 +294,12 @@ def main():
             args.directory, args.teacher_directory, candidate_sha256=args.candidate, sample_ids=args.sample_ids
         )
     else:
-        result = verify_repair(args.directory, args.teacher_directory, candidate_sha256=args.candidate)
+        stage_receipt = json.loads(args.stage_receipt.read_text(encoding="utf-8")) if args.stage_receipt else None
+        if args.stage_receipt and not isinstance(stage_receipt, dict):
+            parser.error("stage receipt must be a JSON object")
+        result = verify_repair(
+            args.directory, args.teacher_directory, candidate_sha256=args.candidate, stage_receipt=stage_receipt
+        )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

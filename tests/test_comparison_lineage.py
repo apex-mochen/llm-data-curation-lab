@@ -129,6 +129,23 @@ def test_stage_teacher_notes_in_the_original_training_order(tmp_path):
         "corrected_target_ids": ["a"],
     }
 
+    verified = verify_repair(root, teacher, candidate_sha256=result["candidate_sha256"], stage_receipt=result)
+    assert len(verified["stage_receipt_sha256"]) == 64
+    mismatches = {
+        "repaired_ids": ["a", "b"],
+        "corrected_target_ids": [],
+        "parent_sha256": "different",
+        "teacher_sha256": "different",
+        "rows": True,
+    }
+    for field, value in mismatches.items():
+        with pytest.raises(ValueError, match=field):
+            verify_repair(root, teacher, candidate_sha256=result["candidate_sha256"],
+                          stage_receipt={**result, field: value})
+    with pytest.raises(ValueError, match="different repair candidate"):
+        verify_repair(root, teacher, candidate_sha256=result["candidate_sha256"],
+                      stage_receipt={**result, "candidate_sha256": "different"})
+
     wrong_source = deepcopy(rows)
     wrong_source[0]["source"]["row"] += 1
     wrong_digest = deepcopy(rows)

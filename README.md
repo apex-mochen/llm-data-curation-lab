@@ -968,7 +968,12 @@ python -m curation_lab.training_repair COMPARISON verify TEACHER/repairs \
 The command streams both snapshots and emits a receipt only after every row
 passes. Changed rows must match the teacher-backed reconstruction. The receipt
 includes the unchanged row count and identifies which rows and training targets
-were repaired.
+were repaired. For a handoff, retain the JSON result from `stage` separately
+from the training data and pass `--stage-receipt stage.json` to `verify`. The
+command checks the candidate and source versions, the review context, and the
+exact sets of changed rows and targets against that receipt. It returns a SHA-256
+of the checked receipt fields. Existing snapshots can be verified the same way
+using their original staging receipts.
 
 The [whole-pack replay](results/whole-pack-repair-verification.json) checked
 48 rows across the two archived GSM8K packs, including nine repairs. It
