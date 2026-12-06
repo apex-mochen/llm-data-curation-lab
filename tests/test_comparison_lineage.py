@@ -7,7 +7,7 @@ import pytest
 from curation_lab.comparison_lineage import FORMAT, _publish, stage_comparison, trace_comparison
 from curation_lab.comparison_feedback import apply_packets, export_packet, trace_feedback
 from curation_lab.release import ReleaseReader, ReleaseWriter
-from curation_lab.training_repair import stage_repair, trace_repair, verify_repair
+from curation_lab.training_repair import stage_repair, trace_repair, trace_repairs, verify_repair
 
 
 def example():
@@ -110,9 +110,15 @@ def test_stage_teacher_notes_in_the_original_training_order(tmp_path):
     with ReleaseReader(training, snapshot_sha256=result["candidate_sha256"]) as reader:
         rows = [json.loads(line) for line in reader]
         provenance = reader.provenance
-    assert trace_repair(root, teacher, candidate_sha256=result["candidate_sha256"], sample_id="b")[
-        "teacher_evidence"
-    ] is None
+    unchanged = trace_repair(root, teacher, candidate_sha256=result["candidate_sha256"], sample_id="b")
+    assert unchanged["teacher_evidence"] is None
+    assert trace_repairs(
+        root, teacher, candidate_sha256=result["candidate_sha256"], sample_ids=["b", "a"]
+    ) == [unchanged, traced]
+    with pytest.raises(ValueError, match="sample IDs must be unique"):
+        trace_repairs(root, teacher, candidate_sha256=result["candidate_sha256"], sample_ids=["a", "a"])
+    with pytest.raises(ValueError, match="expected a sample"):
+        trace_repairs(root, teacher, candidate_sha256=result["candidate_sha256"], sample_ids=["a", "missing"])
     assert verify_repair(root, teacher, candidate_sha256=result["candidate_sha256"]) == {
         "candidate_sha256": result["candidate_sha256"],
         "parent_sha256": result["parent_sha256"],
@@ -127,6 +133,9 @@ def test_stage_teacher_notes_in_the_original_training_order(tmp_path):
     wrong_source[0]["source"]["row"] += 1
     wrong_digest = deepcopy(rows)
     wrong_digest[0]["training_record_sha256"] = "0" * 64
+    damaged = _publish(training, wrong_digest, provenance=provenance)
+    with pytest.raises(ValueError, match="disagrees with its reference"):
+        trace_repairs(root, teacher, candidate_sha256=damaged, sample_ids=["b", "a"])
     inserted = [*rows, {**rows[1], "id": "new"}]
     partial_origin = {**origin, "reviewer": "partial"}
     packet = export_packet(root, **partial_origin)

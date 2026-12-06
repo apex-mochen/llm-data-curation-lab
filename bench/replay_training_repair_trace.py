@@ -12,7 +12,7 @@ import sys
 from curation_lab.comparison_feedback import apply_packets, export_packet
 from curation_lab.comparison_lineage import _line, _publish
 from curation_lab.release import ReleaseReader
-from curation_lab.training_repair import stage_repair, trace_repair
+from curation_lab.training_repair import stage_repair, trace_repairs
 
 
 def read_snapshot(directory, snapshot):
@@ -49,7 +49,7 @@ def replay(root, teacher, reference, *, verify_all=False):
                               teacher_sha256=reference["teacher_sha256"], sample_ids=reversed(archived["repaired_ids"]))
         assert rebuilt["candidate_sha256"] == snapshot
         assert [row["id"] for row in rows] == archived["ordered_ids"]
-        traces = [trace_repair(root, teacher, candidate_sha256=snapshot, sample_id=row["id"]) for row in rows]
+        traces = trace_repairs(root, teacher, candidate_sha256=snapshot, sample_ids=(row["id"] for row in rows))
         [repaired_first, *_] = archived["repaired_ids"]
         index = archived["ordered_ids"].index(repaired_first)
         cli = run_trace(root, teacher, snapshot, repaired_first)

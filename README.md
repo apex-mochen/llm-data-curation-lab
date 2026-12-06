@@ -924,6 +924,37 @@ python -m bench.replay_training_repair_trace --comparison REPLAY/feedback/one-sh
   --teacher TEACHER/repairs --reference REPLAY/repair-replay.json --output TRACE_REPLAY
 ```
 
+### Trace a batch of repaired training samples
+
+Ask for several IDs when reviewing the same candidate. The command returns one
+trace per ID in the requested order. It verifies one scan per training snapshot
+and shares the paired review and teacher evidence across the lookup.
+
+```bash
+python -m curation_lab.training_repair COMPARISON trace-many TEACHER/repairs \
+  --candidate CANDIDATE_SHA first-id second-id
+```
+
+Use `verify` before training to check every ordered row in the pack.
+
+The [batch replay](results/training-repair-batch.json) used the two archived
+24-row GSM8K packs and five paired Windows CPU runs. All 48 traces matched the
+prior singleton implementation, including nine teacher-backed repairs. The
+clean pack went from 262.17 to 11.48 ms and the refill pack from 271.88 to
+11.90 ms. Verified shard bytes across the two lookups went from 11,252,508 to
+434,950. These timings cover in-process lookups on existing replay data and use
+the original simulated review receipts.
+
+Run the benchmark with the same comparison root and teacher release as the
+training repair replay. Supply `curation_lab/training_repair.py` from
+`7640bed52a4469da699d562fbe1b6ce05bad0f63` as `PREVIOUS_PY`.
+
+```bash
+python -m bench.benchmark_training_repair_batch --comparison REPLAY/feedback/one-shot \
+  --teacher TEACHER/repairs --reference REPLAY/repair-replay.json \
+  --previous PREVIOUS_PY --output batch-replay.json
+```
+
 ### Verify an entire repaired training pack
 
 Before handing a staged repair to a trainer, verify every ordered row against
