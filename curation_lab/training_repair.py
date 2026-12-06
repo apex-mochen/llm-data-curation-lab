@@ -9,7 +9,7 @@ from pathlib import Path
 from .calculator_feedback import verify_calculator_feedback
 from .comparison_feedback import trace_feedback
 from .comparison_lineage import _digest, _line, _publish
-from .release import ReleaseReader, trace_release_sample
+from .release import ReleaseReader
 from .release_diff import compare_release_samples
 
 FORMAT = "curation-training-repair-v1"
@@ -145,35 +145,52 @@ def stage_repair(directory, teacher_directory, *, case_id, feedback, arm, teache
 
 def trace_repair(directory, teacher_directory, *, candidate_sha256, sample_id):
     """Resolve the before and after rows, their teacher evidence, and the paired review."""
+    return trace_repairs(directory, teacher_directory, candidate_sha256=candidate_sha256, sample_ids=[sample_id])[0]
+
+
+def trace_repairs(directory, teacher_directory, *, candidate_sha256, sample_ids):
+    """Resolve multiple training repairs in caller order using one verified scan per pack."""
     root = Path(directory)
-    source = trace_release_sample(root / "training", sample_id, snapshots=(candidate_sha256,))["history"][0]
-    provenance = source["provenance"]
-    if source["match"] is None:
-        raise ValueError("expected a sample in a staged repair candidate")
+    training = root / "training"
+    with ReleaseReader(training, snapshot_sha256=candidate_sha256) as candidate:
+        provenance = candidate.provenance
     review, parent = _bound_review(root, provenance)
     comparison = compare_release_samples(
-        root / "training", [sample_id], before_sha256=parent, after_sha256=candidate_sha256
+        training, sample_ids, before_sha256=parent, after_sha256=candidate_sha256
     )
-    [change] = comparison["changes"]
-    if change["before"] is None or change["moved"]:
-        raise ValueError(f"repair does not preserve the original training position {sample_id}")
-    repair = None
-    if change["status"] == "modified":
+    if any(change["status"] == "modified" for change in comparison["changes"]):
         teacher_provenance, cases = _evidence(teacher_directory, provenance["teacher_sha256"])
-        repair = cases.get(sample_id)
-        original = change["before"]["record"]
-        candidate = change["after"]["record"]
-        if repair is None or _line(candidate) != _line(_repaired_row(original, repair, teacher_provenance)):
-            raise ValueError(f"the stored repair disagrees with its reference {sample_id}")
-    return {
-        "training": comparison,
-        "teacher_evidence": repair,
-        "review_context": review,
-    }
+
+    traces = []
+    for change in comparison["changes"]:
+        sample_id = change["id"]
+        if change["after"] is None:
+            raise ValueError("expected a sample in a staged repair candidate")
+        if change["before"] is None or change["moved"]:
+            raise ValueError(f"repair does not preserve the original training position {sample_id}")
+        repair = None
+        if change["status"] == "modified":
+            repair = cases.get(sample_id)
+            original = change["before"]["record"]
+            candidate = change["after"]["record"]
+            if repair is None or _line(candidate) != _line(_repaired_row(original, repair, teacher_provenance)):
+                raise ValueError(f"the stored repair disagrees with its reference {sample_id}")
+        traces.append(
+            {
+                "training": {**comparison, "counts": {change["status"]: 1}, "changes": [change]},
+                "teacher_evidence": repair,
+                "review_context": review,
+            }
+        )
+    return traces
 
 
-def verify_repair(directory, teacher_directory, *, candidate_sha256):
-    """Verify every ordered training row before approving a staged repair pack."""
+def verify_repair(directory, teacher_directory, *, candidate_sha256, stage_receipt=None):
+    """Verify the whole repair pack and optionally match its original stage receipt."""
+    if stage_receipt is not None and (
+        not isinstance(stage_receipt, dict) or stage_receipt.get("candidate_sha256") != candidate_sha256
+    ):
+        raise ValueError("stage receipt identifies a different repair candidate")
     root = Path(directory)
     training = root / "training"
     with ReleaseReader(training, snapshot_sha256=candidate_sha256) as candidate:
@@ -208,6 +225,19 @@ def verify_repair(directory, teacher_directory, *, candidate_sha256):
                     corrected.append(sample_id)
     if not repaired:
         raise ValueError("repair candidate has no repaired rows")
+    receipt_binding = {}
+    if stage_receipt is not None:
+        expected_receipt = {
+            **provenance,
+            "candidate_sha256": candidate_sha256,
+            "rows": len(seen),
+            "repaired_ids": sorted(repaired),
+            "corrected_target_ids": corrected,
+        }
+        for field, value in expected_receipt.items():
+            if field not in stage_receipt or _line(stage_receipt[field]) != _line(value):
+                raise ValueError(f"stage receipt differs from verified repair in {field}")
+        receipt_binding["stage_receipt_sha256"] = _digest(_line(expected_receipt).encode())
     return {
         "candidate_sha256": candidate_sha256,
         "parent_sha256": parent_sha256,
@@ -216,6 +246,7 @@ def verify_repair(directory, teacher_directory, *, candidate_sha256):
         "unchanged_rows": len(seen) - len(repaired),
         "repaired_ids": repaired,
         "corrected_target_ids": corrected,
+        **receipt_binding,
     }
 
 
@@ -232,9 +263,14 @@ def main():
     trace.add_argument("teacher_directory", type=Path)
     trace.add_argument("--candidate", required=True)
     trace.add_argument("sample_id")
+    batch = sub.add_parser("trace-many")
+    batch.add_argument("teacher_directory", type=Path)
+    batch.add_argument("--candidate", required=True)
+    batch.add_argument("sample_ids", nargs="+")
     verify = sub.add_parser("verify")
     verify.add_argument("teacher_directory", type=Path)
     verify.add_argument("--candidate", required=True)
+    verify.add_argument("--stage-receipt", type=Path, help="Match a separately retained stage receipt.")
     args = parser.parse_args()
     if args.action == "stage":
         feedback = dict(
@@ -253,8 +289,17 @@ def main():
         result = trace_repair(
             args.directory, args.teacher_directory, candidate_sha256=args.candidate, sample_id=args.sample_id
         )
+    elif args.action == "trace-many":
+        result = trace_repairs(
+            args.directory, args.teacher_directory, candidate_sha256=args.candidate, sample_ids=args.sample_ids
+        )
     else:
-        result = verify_repair(args.directory, args.teacher_directory, candidate_sha256=args.candidate)
+        stage_receipt = json.loads(args.stage_receipt.read_text(encoding="utf-8")) if args.stage_receipt else None
+        if args.stage_receipt and not isinstance(stage_receipt, dict):
+            parser.error("stage receipt must be a JSON object")
+        result = verify_repair(
+            args.directory, args.teacher_directory, candidate_sha256=args.candidate, stage_receipt=stage_receipt
+        )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
